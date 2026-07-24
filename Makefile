@@ -26,6 +26,7 @@ format:
 build:
 	uv sync --group build
 	uv run pyinstaller --noconfirm --clean --windowed --name CommentAnalyzer \
+		--icon src/comment_analyzer/assets/icon.png \
 		--collect-all janome --collect-data comment_analyzer packaging/entry.py
 
 # 生成物を削除

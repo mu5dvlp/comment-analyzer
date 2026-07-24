@@ -7,15 +7,21 @@
 from __future__ import annotations
 
 import sys
+from pathlib import Path
 
 
 def main() -> None:
     """アプリケーションを起動する。"""
     # PySide6 の QApplication は他のどの Qt オブジェクトよりも先に生成する必要がある
+    from PySide6.QtGui import QIcon
     from PySide6.QtWidgets import QApplication
 
     app = QApplication(sys.argv)
     app.setApplicationName("Comment Analyzer")
+
+    icon_path = Path(__file__).parent / "assets" / "icon.png"
+    if icon_path.exists():
+        app.setWindowIcon(QIcon(str(icon_path)))
 
     # matplotlib を日本語対応フォントで初期化
     from comment_analyzer.utils.fonts import configure_matplotlib_japanese_font

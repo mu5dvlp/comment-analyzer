@@ -71,6 +71,7 @@ jobs:
       - name: PyInstaller でビルド
         run: >
           uv run pyinstaller --noconfirm --clean --windowed --name CommentAnalyzer
+          --icon src/comment_analyzer/assets/icon.png
           --collect-all janome --collect-data comment_analyzer packaging/entry.py
 
       # OSごとに配布アーカイブを作成
