@@ -549,6 +549,68 @@ def test_main_window_toolbar_has_dict_action(qapp):
     window.close()
 
 
+# ─── テスト: コメント量推移 合計/ポジネガ切替 ──────────────────────────────
+
+
+def test_timeline_mode_default_is_total(qapp):
+    """デフォルトで「合計」ボタンが選択されていることを確認する。"""
+    from comment_analyzer.gui.main_window import MainWindow
+
+    settings = AppSettings()
+    window = MainWindow(settings=settings, build_session=_fake_build_session)
+    assert window._mode_total_btn.isChecked(), "「合計」ボタンが選択されていること"
+    assert not window._mode_stacked_btn.isChecked(), "「ポジネガ」ボタンが選択されていないこと"
+    window.close()
+
+
+def test_timeline_mode_switch_to_stacked(qapp):
+    """「ポジネガ」ボタンを押すと set_mode("stacked") が反映されクラッシュしないことを確認する。"""
+    from comment_analyzer.gui.main_window import MainWindow
+
+    settings = AppSettings()
+    window = MainWindow(settings=settings, build_session=_fake_build_session)
+
+    # TimelineBucket 入り Snapshot を用意して事前にキャッシュさせる
+    now = datetime.now(tz=timezone.utc)
+    snapshot = Snapshot(
+        total_comments=6,
+        timeline=(
+            TimelineBucket(start=now, positive=3, neutral=1, negative=2),
+            TimelineBucket(start=now, positive=1, neutral=2, negative=1),
+        ),
+    )
+    window._timeline_chart.update_snapshot(snapshot)
+
+    # 「ポジネガ」ボタンをクリック → set_mode("stacked") が呼ばれ再描画されること
+    window._mode_stacked_btn.click()
+    assert window._mode_stacked_btn.isChecked()
+    assert window._timeline_chart._mode == "stacked"
+
+    # 「合計」に戻す
+    window._mode_total_btn.click()
+    assert window._timeline_chart._mode == "total"
+
+    window.close()
+
+
+def test_timeline_chart_set_mode_stacked_no_crash(qapp):
+    """TimelineChart.set_mode('stacked') で TimelineBucket 入り Snapshot を描画してもクラッシュしないことを確認する。"""  # noqa: E501
+    from comment_analyzer.gui.charts import TimelineChart
+
+    chart = TimelineChart()
+    now = datetime.now(tz=timezone.utc)
+    snapshot = Snapshot(
+        total_comments=5,
+        timeline=(
+            TimelineBucket(start=now, positive=2, neutral=1, negative=0),
+            TimelineBucket(start=now, positive=1, neutral=0, negative=2),
+        ),
+    )
+    chart.update_snapshot(snapshot)
+    chart.set_mode("stacked")  # クラッシュしないこと
+    chart.set_mode("total")  # 戻せること
+
+
 def test_start_youtube_without_api_key_prompts_settings(qapp, monkeypatch):
     """YouTube選択でAPIキー未設定なら、接続を試みず設定画面へ誘導すること。"""
     from comment_analyzer.gui import main_window as mw_mod

@@ -12,6 +12,7 @@ from collections.abc import Callable
 from PySide6.QtCore import QElapsedTimer
 from PySide6.QtGui import QAction, QColor
 from PySide6.QtWidgets import (
+    QButtonGroup,
     QComboBox,
     QHBoxLayout,
     QLabel,
@@ -214,6 +215,55 @@ class MainWindow(QMainWindow):
         self._range_combo.setCurrentIndex(1)  # 初期値: 直近15分
         self._range_combo.currentIndexChanged.connect(self._on_timeline_options_changed)
         timeline_ctrl.addWidget(self._range_combo)
+
+        # ─── 合計 / ポジネガ セグメントコントロール ───────────────────────
+        # 2つのボタンを隙間0で横に並べ、排他トグルとして使う
+        _SEG_BASE = (
+            "QPushButton {"
+            "  padding: 3px 10px;"
+            "  border: 1px solid #9e9e9e;"
+            "  background: white;"
+            "  font-size: 12px;"
+            "}"
+            "QPushButton:checked {"
+            "  background: #1976d2;"
+            "  color: white;"
+            "  border-color: #1976d2;"
+            "}"
+        )
+        _SEG_LEFT = _SEG_BASE + (
+            "QPushButton { border-radius: 0px;"
+            "  border-top-left-radius: 4px;"
+            "  border-bottom-left-radius: 4px;"
+            "  border-right: none; }"
+        )
+        _SEG_RIGHT = _SEG_BASE + (
+            "QPushButton { border-radius: 0px;"
+            "  border-top-right-radius: 4px;"
+            "  border-bottom-right-radius: 4px; }"
+        )
+
+        self._mode_total_btn = QPushButton("合計")
+        self._mode_total_btn.setCheckable(True)
+        self._mode_total_btn.setChecked(True)
+        self._mode_total_btn.setStyleSheet(_SEG_LEFT)
+
+        self._mode_stacked_btn = QPushButton("ポジネガ")
+        self._mode_stacked_btn.setCheckable(True)
+        self._mode_stacked_btn.setStyleSheet(_SEG_RIGHT)
+
+        self._timeline_mode_group = QButtonGroup(self)
+        self._timeline_mode_group.setExclusive(True)
+        self._timeline_mode_group.addButton(self._mode_total_btn, 0)
+        self._timeline_mode_group.addButton(self._mode_stacked_btn, 1)
+        self._timeline_mode_group.idToggled.connect(self._on_timeline_mode_changed)
+
+        seg_layout = QHBoxLayout()
+        seg_layout.setSpacing(0)
+        seg_layout.addWidget(self._mode_total_btn)
+        seg_layout.addWidget(self._mode_stacked_btn)
+
+        timeline_ctrl.addLayout(seg_layout)
         timeline_ctrl.addStretch()
         timeline_layout.addLayout(timeline_ctrl)
 
@@ -359,6 +409,13 @@ class MainWindow(QMainWindow):
         bucket = self._bucket_combo.currentData()
         range_sec = self._range_combo.currentData()
         self._timeline_chart.set_display_options(bucket, range_sec)
+
+    def _on_timeline_mode_changed(self, button_id: int, checked: bool) -> None:
+        """合計/ポジネガ切替ボタンの選択変更時に表示モードを切り替える。"""
+        if not checked:
+            return
+        mode = "stacked" if button_id == 1 else "total"
+        self._timeline_chart.set_mode(mode)
 
     def _on_worker_error(self, message: str) -> None:
         """error シグナルを受け取り、警告を表示して UI を停止状態に戻す。

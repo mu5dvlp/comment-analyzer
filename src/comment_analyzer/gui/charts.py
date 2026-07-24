@@ -164,10 +164,11 @@ def rebucket_timeline(
 
 
 class TimelineChart(FigureCanvasQTAgg):
-    """コメント量の時系列グラフ(折れ線グラフ)。
+    """コメント量の時系列グラフ。
 
     set_display_options(bucket_seconds, range_seconds) で集計間隔と表示範囲を設定し、
     update_snapshot でキャッシュした timeline を rebucket して描画する。
+    set_mode("total" | "stacked") で合計折れ線とポジネガ積み上げ棒を切り替えられる。
     """
 
     def __init__(self) -> None:
@@ -181,6 +182,8 @@ class TimelineChart(FigureCanvasQTAgg):
         self._range_seconds: int | None = 900
         # キャッシュ済みの生タイムライン
         self._cached_timeline: tuple[TimelineBucket, ...] = ()
+        # 表示モード: "total"(合計折れ線) | "stacked"(ポジネガ積み上げ棒)
+        self._mode: str = "total"
         self._show_waiting()
 
     def _show_waiting(self) -> None:
@@ -205,6 +208,17 @@ class TimelineChart(FigureCanvasQTAgg):
         self._range_seconds = range_seconds
         self._redraw()
 
+    def set_mode(self, mode: str) -> None:
+        """表示モードを設定する。キャッシュ済みタイムラインを即時再描画する。
+
+        Parameters
+        ----------
+        mode:
+            "total" で合計の折れ線+塗り、"stacked" でポジネガ積み上げ棒グラフを表示する。
+        """
+        self._mode = mode
+        self._redraw()
+
     def update_snapshot(self, snapshot: Snapshot) -> None:
         """スナップショットを受け取り、キャッシュして再描画する。"""
         self._cached_timeline = snapshot.timeline
@@ -223,25 +237,59 @@ class TimelineChart(FigureCanvasQTAgg):
 
         self._ax.clear()
 
-        times: list[datetime] = [b.start for b in timeline]
-        counts: list[int] = [b.total for b in timeline]
-
         # x 軸ラベルのフォーマット: 10分バケットは HH:MM、それ以外は HH:MM:SS
         fmt = "%H:%M" if self._bucket_seconds >= 600 else "%H:%M:%S"
-        labels = [t.strftime(fmt) for t in times]
+        labels = [b.start.strftime(fmt) for b in timeline]
+        xs = list(range(len(timeline)))
 
-        self._ax.plot(
-            range(len(counts)), counts, color="#2196f3", linewidth=1.5, marker="o", markersize=3
-        )
-        self._ax.fill_between(range(len(counts)), counts, alpha=0.2, color="#2196f3")
-
-        # x 軸ラベルは多い場合は間引き
-        step = max(1, len(labels) // 8)
-        tick_pos = list(range(0, len(labels), step))
-        self._ax.set_xticks(tick_pos)
-        self._ax.set_xticklabels([labels[i] for i in tick_pos], rotation=30, ha="right", fontsize=7)
+        if self._mode == "stacked":
+            self._draw_stacked(timeline, xs, labels)
+        else:
+            self._draw_total(timeline, xs, labels)
 
         self._ax.set_ylabel("コメント数", fontsize=8)
         self._ax.set_title("コメント量推移", fontsize=9)
         self._fig.tight_layout()
         self.draw_idle()
+
+    def _draw_total(
+        self,
+        timeline: tuple[TimelineBucket, ...],
+        xs: list[int],
+        labels: list[str],
+    ) -> None:
+        """合計の折れ線グラフ+塗りを描画する。"""
+        counts = [b.total for b in timeline]
+        self._ax.plot(xs, counts, color="#2196f3", linewidth=1.5, marker="o", markersize=3)
+        self._ax.fill_between(xs, counts, alpha=0.2, color="#2196f3")
+        self._set_xticks(xs, labels)
+
+    def _draw_stacked(
+        self,
+        timeline: tuple[TimelineBucket, ...],
+        xs: list[int],
+        labels: list[str],
+    ) -> None:
+        """ポジ/中立/ネガの積み上げ棒グラフを描画する。"""
+        pos_vals = [b.positive for b in timeline]
+        neu_vals = [b.neutral for b in timeline]
+        neg_vals = [b.negative for b in timeline]
+
+        # 下からポジ / 中立 / ネガの順で積み上げ
+        pos_bottom = [0] * len(xs)
+        neu_bottom = pos_vals
+        neg_bottom = [p + n for p, n in zip(pos_vals, neu_vals, strict=True)]
+
+        self._ax.bar(xs, pos_vals, bottom=pos_bottom, color=_COLOR_POSITIVE, label="ポジティブ")
+        self._ax.bar(xs, neu_vals, bottom=neu_bottom, color=_COLOR_NEUTRAL, label="中立")
+        self._ax.bar(xs, neg_vals, bottom=neg_bottom, color=_COLOR_NEGATIVE, label="ネガティブ")
+
+        self._ax.legend(fontsize=7, loc="upper right")
+        self._set_xticks(xs, labels)
+
+    def _set_xticks(self, xs: list[int], labels: list[str]) -> None:
+        """x 軸ラベルを設定する。多い場合は間引く。"""
+        step = max(1, len(labels) // 8)
+        tick_pos = list(range(0, len(labels), step))
+        self._ax.set_xticks(tick_pos)
+        self._ax.set_xticklabels([labels[i] for i in tick_pos], rotation=30, ha="right", fontsize=7)
