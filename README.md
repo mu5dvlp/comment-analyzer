@@ -12,12 +12,10 @@
   <img alt="Platform" src="https://img.shields.io/badge/Platform-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey">
 </p>
 
-<!-- GitHubへpush後、OWNER/REPO を実際の値に置き換えて以下のCIバッジを有効化してください:
 <p align="center">
-  <a href="https://github.com/OWNER/REPO/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/OWNER/REPO/actions/workflows/ci.yml/badge.svg"></a>
-  <a href="https://github.com/OWNER/REPO/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/OWNER/REPO"></a>
+  <a href="https://github.com/mu5dvlp/comment-analyzer/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/mu5dvlp/comment-analyzer/actions/workflows/ci.yml/badge.svg"></a>
+  <a href="https://github.com/mu5dvlp/comment-analyzer/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/mu5dvlp/comment-analyzer"></a>
 </p>
--->
 
 ライブ配信のコメントをリアルタイムに取得し、ポジティブ/ネガティブを自動判定して可視化するデスクトップGUIツールです。
 
