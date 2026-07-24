@@ -1,0 +1,58 @@
+# CI: push / Pull Request ごとに lint・format・テストを実行する
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  lint:
+    name: Lint / Format チェック
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: uv をセットアップ
+        uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+
+      - name: 依存関係をインストール
+        run: uv sync --locked
+
+      - name: ruff lint
+        run: uv run ruff check .
+
+      - name: ruff format チェック
+        run: uv run ruff format --check .
+
+  test:
+    name: テスト (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: uv をセットアップ
+        uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+
+      # PySide6 のオフスクリーン実行に必要なシステムライブラリ (Linux のみ)
+      - name: Qt 用システムライブラリをインストール
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libegl1 libgl1 libxkbcommon0 libdbus-1-3 libfontconfig1
+
+      - name: 依存関係をインストール
+        run: uv sync --locked
+
+      - name: pytest
+        run: uv run pytest -q

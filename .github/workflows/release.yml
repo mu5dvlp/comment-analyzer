@@ -1,0 +1,114 @@
+# リリース: v* タグの push で各OS向けバイナリをビルドし、GitHub Release を自動作成する
+#
+# 手順:
+#   1. pyproject.toml の version を上げてコミット
+#   2. git tag vX.Y.Z && git push origin vX.Y.Z
+#   → バージョン一致チェック → 3OSビルド → Release 作成(リリースノート自動生成)
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  check-version:
+    name: バージョン一致チェック
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: タグと pyproject.toml の version の一致を確認
+        run: |
+          python3 - <<'EOF'
+          import os
+          import tomllib
+
+          tag = os.environ["GITHUB_REF_NAME"].removeprefix("v")
+          with open("pyproject.toml", "rb") as f:
+              version = tomllib.load(f)["project"]["version"]
+          if tag != version:
+              raise SystemExit(
+                  f"タグ v{tag} と pyproject.toml の version {version} が一致しません"
+              )
+          print(f"version {version} OK")
+          EOF
+
+  build:
+    name: バイナリビルド (${{ matrix.os }})
+    needs: check-version
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            asset: CommentAnalyzer-windows
+          - os: macos-latest
+            asset: CommentAnalyzer-macos
+          - os: ubuntu-latest
+            asset: CommentAnalyzer-linux
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: uv をセットアップ
+        uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+
+      - name: Qt 用システムライブラリをインストール
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libegl1 libgl1 libxkbcommon0 libdbus-1-3 libfontconfig1
+
+      - name: 依存関係をインストール (buildグループ含む)
+        run: uv sync --locked --group build
+
+      - name: PyInstaller でビルド
+        run: >
+          uv run pyinstaller --noconfirm --clean --windowed --name CommentAnalyzer
+          --collect-all janome --collect-data comment_analyzer packaging/entry.py
+
+      # OSごとに配布アーカイブを作成
+      - name: アーカイブ作成 (Windows)
+        if: runner.os == 'Windows'
+        run: Compress-Archive -Path dist/CommentAnalyzer -DestinationPath ${{ matrix.asset }}.zip
+        shell: pwsh
+
+      - name: アーカイブ作成 (macOS)
+        if: runner.os == 'macOS'
+        run: ditto -c -k --keepParent dist/CommentAnalyzer.app ${{ matrix.asset }}.zip
+
+      - name: アーカイブ作成 (Linux)
+        if: runner.os == 'Linux'
+        run: tar -C dist -czf ${{ matrix.asset }}.tar.gz CommentAnalyzer
+
+      - name: アーティファクトをアップロード
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.asset }}
+          path: |
+            ${{ matrix.asset }}.zip
+            ${{ matrix.asset }}.tar.gz
+          if-no-files-found: error
+
+  release:
+    name: GitHub Release 作成
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: アーティファクトをダウンロード
+        uses: actions/download-artifact@v4
+        with:
+          path: assets
+          merge-multiple: true
+
+      - name: Release を作成してバイナリを添付
+        uses: softprops/action-gh-release@v2
+        with:
+          files: assets/*
+          generate_release_notes: true
