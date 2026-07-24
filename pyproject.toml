@@ -21,6 +21,10 @@ dev = [
     "ruff>=0.8",
     "pytest>=8.0",
 ]
+# 配布バイナリのビルド用(CIのリリースワークフローと make build で使用)
+build = [
+    "pyinstaller>=6.10",
+]
 
 [build-system]
 requires = ["hatchling"]

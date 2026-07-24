@@ -12,6 +12,9 @@ build/
 .pytest_cache/
 .ruff_cache/
 
+# PyInstaller
+*.spec
+
 # OS
 .DS_Store
 Thumbs.db
