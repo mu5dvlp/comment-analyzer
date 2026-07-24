@@ -1,33 +1,28 @@
 """GUI スモークテスト。
 
 オフスクリーンレンダリングで各ウィジェットの構築と基本動作を検証する。
-nlp/sources モジュールは並列実装中のため、フェイク実装を使う。
+(QT_QPA_PLATFORM=offscreen は conftest.py で設定される)
 """
 
 from __future__ import annotations
 
-# PySide6 より先にオフスクリーンプラットフォームを設定する(必須)
-import os
+import time
+from datetime import datetime, timezone
 
-os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+import pytest
+from PySide6.QtCore import QCoreApplication
+from PySide6.QtWidgets import QApplication
 
-import time  # noqa: E402
-from datetime import datetime, timezone  # noqa: E402
-
-import pytest  # noqa: E402
-from PySide6.QtCore import QCoreApplication  # noqa: E402
-from PySide6.QtWidgets import QApplication  # noqa: E402
-
-from comment_analyzer.config.settings import SOURCE_YOUTUBE, AppSettings  # noqa: E402
-from comment_analyzer.core.aggregator import CommentAggregator  # noqa: E402
-from comment_analyzer.core.pipeline import AnalysisSession  # noqa: E402
-from comment_analyzer.domain.interfaces import (  # noqa: E402
+from comment_analyzer.config.settings import SOURCE_YOUTUBE, AppSettings
+from comment_analyzer.core.aggregator import CommentAggregator
+from comment_analyzer.core.pipeline import AnalysisSession
+from comment_analyzer.domain.interfaces import (
     CommentSource,
     CommentSourceError,
     KeywordExtractor,
     SentimentAnalyzer,
 )
-from comment_analyzer.domain.models import (  # noqa: E402
+from comment_analyzer.domain.models import (
     Comment,
     Sentiment,
     SentimentScore,
