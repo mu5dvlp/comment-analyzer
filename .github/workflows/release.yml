@@ -45,8 +45,12 @@ jobs:
         include:
           - os: windows-latest
             asset: CommentAnalyzer-windows
+          # macos-latest は Apple Silicon (arm64)。Intel Mac 向けは macos-15-intel で別ビルド
+          # (macos-15-intel は2027年8月まで提供。以降のIntel対応は要再検討)
           - os: macos-latest
-            asset: CommentAnalyzer-macos
+            asset: CommentAnalyzer-macos-arm64
+          - os: macos-15-intel
+            asset: CommentAnalyzer-macos-intel
           - os: ubuntu-latest
             asset: CommentAnalyzer-linux
     runs-on: ${{ matrix.os }}

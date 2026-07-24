@@ -34,7 +34,8 @@ APIキーがなくても「デモ(お試し)」モードで動作を確認でき
 [Releases](../../releases) から お使いのOSのアーカイブをダウンロードして展開してください。
 
 - Windows: `CommentAnalyzer-windows.zip` → 展開したフォルダ内の `CommentAnalyzer.exe` を実行
-- macOS: `CommentAnalyzer-macos.zip` → `CommentAnalyzer.app` を実行
+- macOS (Apple Silicon / M1以降): `CommentAnalyzer-macos-arm64.zip` → `CommentAnalyzer.app` を実行
+- macOS (Intel): `CommentAnalyzer-macos-intel.zip` → `CommentAnalyzer.app` を実行
 - Linux: `CommentAnalyzer-linux.tar.gz` → `CommentAnalyzer/CommentAnalyzer` を実行
 
 ### ソースから動かす(開発者向け)
