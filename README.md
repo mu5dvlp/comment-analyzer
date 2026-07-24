@@ -38,6 +38,14 @@ APIキーがなくても「デモ(お試し)」モードで動作を確認でき
 - macOS (Intel): `CommentAnalyzer-macos-intel.zip` → `CommentAnalyzer.app` を実行
 - Linux: `CommentAnalyzer-linux.tar.gz` → `CommentAnalyzer/CommentAnalyzer` を実行
 
+> **macOSで「"CommentAnalyzer"は開いていません」と表示される場合**
+>
+> アプリが未署名のため、初回はmacOSのGatekeeperにブロックされます。どちらかの方法で解除してください。
+>
+> 1. 一度開こうとしてブロックされたあと、「システム設定」→「プライバシーとセキュリティ」を下にスクロールし、「"CommentAnalyzer"」の項目の「**このまま開く**」をクリック
+> 2. ターミナルで次を実行(パスは配置場所に合わせて変更):
+>    `xattr -dr com.apple.quarantine ~/Desktop/CommentAnalyzer.app`
+
 ### ソースから動かす(開発者向け)
 
 - Python 3.10 以上
