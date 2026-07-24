@@ -1,0 +1,81 @@
+# Comment Analyzer
+
+ライブ配信のコメントをリアルタイムに取得し、ポジティブ/ネガティブを自動判定して可視化するデスクトップGUIツールです。
+
+- **ユーザー別ポジネガ比率** — 誰がポジティブ/ネガティブなコメントをしているかを積み上げ棒グラフで表示
+- **ワードクラウド** — よく使われている単語を一目で把握
+- **コメント量推移** — 盛り上がりの波を時系列グラフで表示
+- **コメントフィード** — 感情判定つきの新着コメント一覧(ポジ=緑、ネガ=赤)
+
+YouTubeライブ配信に対応しています(他プラットフォームも追加できる設計です)。
+APIキーがなくても「デモ(お試し)」モードで動作を確認できます。
+
+## 動作環境
+
+- Windows / macOS / Linux
+- Python 3.10 以上
+- [uv](https://docs.astral.sh/uv/)(セットアップに使用)
+
+## セットアップと起動
+
+```bash
+make setup   # 依存関係を .venv にインストール
+make run     # アプリを起動
+```
+
+make が使えない環境(Windows等)では:
+
+```bash
+uv sync
+uv run comment-analyzer
+```
+
+## 使い方
+
+1. アプリを起動し、まずは取得元「**デモ(お試し)**」のまま「▶ 開始」を押すと、サンプルコメントで各グラフの動きを確認できます。
+2. YouTubeライブを分析するには:
+   1. 「設定」ボタンから **YouTube APIキー** を入力して保存(取得方法は下記)
+   2. 取得元を「**YouTube**」に切り替え、配信URL(例: `https://www.youtube.com/watch?v=XXXX`)を入力
+   3. 「▶ 開始」を押す
+
+### YouTube APIキーの取得方法
+
+1. [Google Cloud Console](https://console.cloud.google.com/) にGoogleアカウントでログインし、プロジェクトを作成
+2. 「APIとサービス」→「ライブラリ」から **YouTube Data API v3** を検索して「有効にする」
+3. 「APIとサービス」→「認証情報」→「認証情報を作成」→「APIキー」で発行されたキーをコピー
+4. アプリの「設定」画面に貼り付けて保存
+
+> **注意**: APIキーはお使いのPC内の設定ファイルに**平文で保存**されます。キーを他人と共有しないでください。また、YouTube Data API には1日あたりの無料利用枠(クォータ)があり、長時間の連続取得で上限に達する場合があります。
+
+## アーキテクチャ
+
+コメント取得(プラットフォーム)と言語解析(感情分析)はインターフェースを介した依存性注入で疎結合になっており、実装を差し替え・追加できます。詳細な設計は [src/comment_analyzer/CLAUDE.md](src/comment_analyzer/CLAUDE.md) を参照してください。
+
+```
+sources (YouTube/デモ) → core (パイプライン/集計) → gui (PySide6ダッシュボード)
+                          ↑
+                nlp (Janome形態素解析 + 自作極性辞書)
+```
+
+## 開発
+
+```bash
+make test    # テスト実行 (pytest)
+make lint    # Lintチェック (ruff)
+make format  # コード整形 (ruff)
+```
+
+## ライセンス
+
+MIT License。主な依存ライブラリのライセンス:
+
+| ライブラリ | ライセンス | 用途 |
+|---|---|---|
+| PySide6 | LGPL-3.0 | GUIフレームワーク |
+| Janome | Apache-2.0 | 日本語形態素解析 |
+| matplotlib | PSFベース(BSD系) | グラフ描画 |
+| wordcloud | MIT | ワードクラウド生成 |
+| requests | Apache-2.0 | YouTube API通信 |
+| platformdirs | MIT | 設定ファイルの保存先解決 |
+
+感情判定に使う極性辞書(`sentiment_dict.json`)は本プロジェクトのオリジナルで、外部辞書由来のデータを含みません。

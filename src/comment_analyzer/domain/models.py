@@ -1,0 +1,94 @@
+"""アプリ全体で共有するデータモデル。
+
+すべて不変(frozen)なデータクラスとして定義し、
+ワーカースレッドからGUIスレッドへ安全に受け渡せるようにする。
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from datetime import datetime
+from enum import Enum
+
+
+class Sentiment(Enum):
+    """コメントの感情極性。"""
+
+    POSITIVE = "positive"
+    NEGATIVE = "negative"
+    NEUTRAL = "neutral"
+
+
+@dataclass(frozen=True)
+class Comment:
+    """配信プラットフォームから取得した1件のコメント。"""
+
+    id: str
+    author_id: str
+    author_name: str
+    text: str
+    published_at: datetime
+
+
+@dataclass(frozen=True)
+class SentimentScore:
+    """感情分析の結果。
+
+    score は正がポジティブ・負がネガティブ。絶対値が大きいほど強い。
+    matched_words は判定根拠となった辞書ヒット語(デバッグ・表示用)。
+    """
+
+    sentiment: Sentiment
+    score: float
+    matched_words: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class AnalyzedComment:
+    """感情分析済みのコメント。"""
+
+    comment: Comment
+    score: SentimentScore
+
+
+@dataclass(frozen=True)
+class Token:
+    """形態素解析で得られる1トークン。"""
+
+    surface: str
+    base_form: str
+    part_of_speech: str  # 品詞の大分類(例: 名詞, 動詞, 形容詞)
+
+
+@dataclass(frozen=True)
+class UserSentimentStats:
+    """ユーザーごとのポジ/ネガ/中立コメント数。"""
+
+    author_name: str
+    positive: int = 0
+    negative: int = 0
+    neutral: int = 0
+
+    @property
+    def total(self) -> int:
+        return self.positive + self.negative + self.neutral
+
+
+@dataclass(frozen=True)
+class Snapshot:
+    """集計結果のスナップショット。GUI描画はこのオブジェクトだけを参照する。
+
+    - top_users: コメント数の多い順のユーザー別統計
+    - word_counts: (単語, 出現回数) を出現回数の多い順に並べたもの
+    - timeline: (バケット開始時刻, コメント数) を時刻順に並べたもの
+    - recent: 新しい順の直近コメント(フィード表示用)
+    """
+
+    total_comments: int = 0
+    positive: int = 0
+    negative: int = 0
+    neutral: int = 0
+    top_users: tuple[UserSentimentStats, ...] = field(default=())
+    word_counts: tuple[tuple[str, int], ...] = field(default=())
+    timeline: tuple[tuple[datetime, int], ...] = field(default=())
+    recent: tuple[AnalyzedComment, ...] = field(default=())

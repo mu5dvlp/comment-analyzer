@@ -1,0 +1,325 @@
+"""メインウィンドウ。
+
+ライブ配信コメント分析ダッシュボードの中心 UI を構成する。
+具象実装(sources/nlp)は build_session ファクトリ経由で注入されるため、
+このモジュールは domain / core / config / utils / gui 内部にのみ依存する。
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+
+from PySide6.QtCore import QElapsedTimer
+from PySide6.QtGui import QColor
+from PySide6.QtWidgets import (
+    QComboBox,
+    QHBoxLayout,
+    QLabel,
+    QLineEdit,
+    QListWidget,
+    QListWidgetItem,
+    QMessageBox,
+    QPushButton,
+    QSplitter,
+    QStatusBar,
+    QTabWidget,
+    QVBoxLayout,
+    QWidget,
+)
+
+from comment_analyzer.config.settings import SOURCE_DEMO, SOURCE_YOUTUBE, AppSettings
+from comment_analyzer.core.pipeline import AnalysisSession
+from comment_analyzer.domain.models import Sentiment, Snapshot
+from comment_analyzer.gui.charts import TimelineChart, UserRatioChart
+from comment_analyzer.gui.settings_dialog import SettingsDialog
+from comment_analyzer.gui.wordcloud_view import WordCloudView
+from comment_analyzer.gui.worker import AnalysisWorker
+
+# コメントフィードの最大表示件数
+_FEED_MAX_ROWS = 200
+
+# チャート更新間隔(ミリ秒)
+_CHART_THROTTLE_MS = 2000
+# ワードクラウド更新間隔(ミリ秒)
+_WORDCLOUD_THROTTLE_MS = 3000
+
+# 感情別背景色
+_COLOR_POSITIVE = QColor("#e8f5e9")
+_COLOR_NEGATIVE = QColor("#ffebee")
+_COLOR_NEUTRAL = QColor("white")
+
+# 取得元ラベルとコードのマッピング
+_SOURCE_OPTIONS: list[tuple[str, str]] = [
+    ("デモ(お試し)", SOURCE_DEMO),
+    ("YouTube", SOURCE_YOUTUBE),
+]
+
+
+class MainWindow(QWidget):
+    """ライブ配信コメント分析ダッシュボードのメインウィンドウ。
+
+    Parameters
+    ----------
+    settings:
+        ロード済みの AppSettings。
+    build_session:
+        AppSettings を受け取り AnalysisSession を返すファクトリ関数。
+        具象実装(sources/nlp)への依存はここに集約される。
+    """
+
+    def __init__(
+        self,
+        settings: AppSettings,
+        build_session: Callable[[AppSettings], AnalysisSession],
+    ) -> None:
+        super().__init__()
+        self._settings = settings
+        self._build_session = build_session
+        self._worker: AnalysisWorker | None = None
+
+        # チャートスロットル用タイマー
+        self._chart_timer = QElapsedTimer()
+        self._wc_timer = QElapsedTimer()
+        # 初回は必ず描画させるため、十分に過去の値に初期化
+        self._chart_timer.start()
+        self._wc_timer.start()
+        # タイマーを十分過去扱いにするため elapsed をオーバーフロー相当にリセット
+        # (QElapsedTimer.start() 直後は 0 ms のため、初回更新を強制するには別フラグで管理)
+        self._chart_last_ms: int = -_CHART_THROTTLE_MS
+        self._wc_last_ms: int = -_WORDCLOUD_THROTTLE_MS
+
+        self.setWindowTitle("Comment Analyzer")
+        self.resize(1200, 700)
+        self._build_ui()
+
+    def _build_ui(self) -> None:
+        """ウィンドウ全体のレイアウトを構築する。"""
+        root = QVBoxLayout(self)
+        root.setContentsMargins(8, 8, 8, 4)
+        root.setSpacing(6)
+
+        # ─── 上部コントロールバー ────────────────────────────────────────
+        top_bar = QHBoxLayout()
+        top_bar.setSpacing(8)
+
+        top_bar.addWidget(QLabel("取得元:"))
+
+        self._source_combo = QComboBox()
+        for label, code in _SOURCE_OPTIONS:
+            self._source_combo.addItem(label, userData=code)
+        # 保存済みの取得元を選択
+        self._set_combo_by_code(self._settings.source_type)
+        top_bar.addWidget(self._source_combo)
+
+        top_bar.addWidget(QLabel("配信URL:"))
+        self._url_edit = QLineEdit(self._settings.stream_url)
+        self._url_edit.setPlaceholderText("https://www.youtube.com/watch?v=...")
+        self._url_edit.setMinimumWidth(280)
+        top_bar.addWidget(self._url_edit, 1)
+
+        self._start_button = QPushButton("▶ 開始")
+        self._start_button.setFixedWidth(80)
+        self._start_button.clicked.connect(self._on_start)
+        top_bar.addWidget(self._start_button)
+
+        self._stop_button = QPushButton("■ 停止")
+        self._stop_button.setFixedWidth(80)
+        self._stop_button.setEnabled(False)
+        self._stop_button.clicked.connect(self._on_stop)
+        top_bar.addWidget(self._stop_button)
+
+        settings_btn = QPushButton("設定")
+        settings_btn.setFixedWidth(60)
+        settings_btn.clicked.connect(self._on_settings)
+        top_bar.addWidget(settings_btn)
+
+        root.addLayout(top_bar)
+
+        # ─── 中央スプリッター ─────────────────────────────────────────────
+        splitter = QSplitter()
+
+        # 左: コメントフィード
+        self._feed = QListWidget()
+        self._feed.setAlternatingRowColors(False)
+        splitter.addWidget(self._feed)
+
+        # 右: タブウィジェット
+        tabs = QTabWidget()
+
+        # タブ1: ユーザー別ポジ/ネガ
+        self._user_chart = UserRatioChart()
+        tabs.addTab(self._user_chart, "ユーザー別ポジネガ")
+
+        # タブ2: ワードクラウド
+        self._wordcloud = WordCloudView()
+        tabs.addTab(self._wordcloud, "ワードクラウド")
+
+        # タブ3: コメント量推移
+        self._timeline_chart = TimelineChart()
+        tabs.addTab(self._timeline_chart, "コメント量推移")
+
+        splitter.addWidget(tabs)
+        splitter.setSizes([400, 800])
+        root.addWidget(splitter, 1)
+
+        # ─── ステータスバー ───────────────────────────────────────────────
+        self._status_label = QLabel("コメント: 0件 | ポジ: 0 | ネガ: 0 | 中立: 0")
+        status_bar = QStatusBar()
+        status_bar.addWidget(self._status_label)
+        root.addWidget(status_bar)
+
+    # ──────────────────────────────────────────────────────────────────────
+    # コントロール操作
+    # ──────────────────────────────────────────────────────────────────────
+
+    def _set_combo_by_code(self, code: str) -> None:
+        """コード値(SOURCE_DEMO / SOURCE_YOUTUBE)でコンボを選択する。"""
+        for i in range(self._source_combo.count()):
+            if self._source_combo.itemData(i) == code:
+                self._source_combo.setCurrentIndex(i)
+                return
+
+    def _on_start(self) -> None:
+        """「▶ 開始」ボタン押下時の処理。"""
+        # 設定を更新して保存
+        self._settings.source_type = self._source_combo.currentData()
+        self._settings.stream_url = self._url_edit.text().strip()
+        self._settings.save()
+
+        # セッションを構築
+        try:
+            session = self._build_session(self._settings)
+        except Exception as exc:  # noqa: BLE001
+            QMessageBox.warning(self, "エラー", f"セッションの構築に失敗しました:\n{exc}")
+            return
+
+        # ワーカーを起動
+        self._worker = AnalysisWorker(session)
+        self._worker.snapshot_ready.connect(self._on_snapshot)
+        self._worker.error.connect(self._on_worker_error)
+        self._worker.finished.connect(self._on_worker_finished)
+        self._worker.start()
+
+        # UI を稼働状態に
+        self._start_button.setEnabled(False)
+        self._stop_button.setEnabled(True)
+        self._source_combo.setEnabled(False)
+        self._url_edit.setEnabled(False)
+        # タイマーリセット(初回から描画させる)
+        self._chart_last_ms = -_CHART_THROTTLE_MS
+        self._wc_last_ms = -_WORDCLOUD_THROTTLE_MS
+        self._chart_timer.restart()
+
+    def _on_stop(self) -> None:
+        """「■ 停止」ボタン押下時の処理。"""
+        self._stop_worker()
+        self._set_stopped_ui()
+
+    def _stop_worker(self) -> None:
+        """ワーカーを安全に停止する。"""
+        if self._worker is not None:
+            self._worker.stop()
+            self._worker.wait(5000)  # 最大5秒待機
+            self._worker = None
+
+    def _set_stopped_ui(self) -> None:
+        """UI を停止状態に戻す。"""
+        self._start_button.setEnabled(True)
+        self._stop_button.setEnabled(False)
+        self._source_combo.setEnabled(True)
+        self._url_edit.setEnabled(True)
+
+    def _on_settings(self) -> None:
+        """「設定」ボタン押下時の処理。"""
+        dialog = SettingsDialog(self._settings, parent=self)
+        if dialog.exec():
+            # 設定が更新・保存された後に UI に反映
+            self._set_combo_by_code(self._settings.source_type)
+            self._url_edit.setText(self._settings.stream_url)
+
+    # ──────────────────────────────────────────────────────────────────────
+    # ワーカーシグナル受信
+    # ──────────────────────────────────────────────────────────────────────
+
+    def _on_snapshot(self, snapshot: Snapshot) -> None:
+        """snapshot_ready シグナルを受け取り、UI を更新する。"""
+        self._update_feed(snapshot)
+        self._update_status(snapshot)
+
+        elapsed_ms = self._chart_timer.elapsed()
+
+        # チャート: 2秒以上経過したら更新
+        if elapsed_ms - self._chart_last_ms >= _CHART_THROTTLE_MS:
+            self._chart_last_ms = elapsed_ms
+            self._user_chart.update_snapshot(snapshot)
+            self._timeline_chart.update_snapshot(snapshot)
+
+        # ワードクラウド: 3秒以上経過したら更新
+        if elapsed_ms - self._wc_last_ms >= _WORDCLOUD_THROTTLE_MS:
+            self._wc_last_ms = elapsed_ms
+            self._wordcloud.update_words(snapshot.word_counts)
+
+    def _on_worker_error(self, message: str) -> None:
+        """error シグナルを受け取り、警告を表示して UI を停止状態に戻す。"""
+        self._worker = None  # finished は来ないかもしれないのでここで解放
+        QMessageBox.warning(self, "取得エラー", message)
+        self._set_stopped_ui()
+
+    def _on_worker_finished(self) -> None:
+        """ワーカー終了時に UI を停止状態に戻す。"""
+        self._worker = None
+        self._set_stopped_ui()
+
+    # ──────────────────────────────────────────────────────────────────────
+    # フィード・ステータス更新
+    # ──────────────────────────────────────────────────────────────────────
+
+    def _update_feed(self, snapshot: Snapshot) -> None:
+        """コメントフィードを最新スナップショットで更新する。"""
+        current_count = self._feed.count()
+        new_comments = snapshot.recent
+
+        # フィードに未表示のコメントを先頭に挿入する
+        # snapshot.recent は新しい順のため、インデックス 0 から始まる
+        # 現在の先頭アイテムのテキストと比較してどこまでが新規かを判断する
+        existing_top = self._feed.item(0).text() if current_count > 0 else None
+
+        to_add: list = []
+        for ac in new_comments:
+            text = f"{ac.comment.author_name}: {ac.comment.text}"
+            if text == existing_top:
+                break
+            to_add.append((text, ac.score.sentiment))
+
+        # 新着を先頭に追加(新しい順に挿入)
+        for text, sentiment in to_add:
+            item = QListWidgetItem(text)
+            if sentiment == Sentiment.POSITIVE:
+                item.setBackground(_COLOR_POSITIVE)
+            elif sentiment == Sentiment.NEGATIVE:
+                item.setBackground(_COLOR_NEGATIVE)
+            else:
+                item.setBackground(_COLOR_NEUTRAL)
+            self._feed.insertItem(0, item)
+
+        # 最大行数を超えた古い行を削除
+        while self._feed.count() > _FEED_MAX_ROWS:
+            self._feed.takeItem(self._feed.count() - 1)
+
+    def _update_status(self, snapshot: Snapshot) -> None:
+        """ステータスバーを最新スナップショットで更新する。"""
+        self._status_label.setText(
+            f"コメント: {snapshot.total_comments}件 | "
+            f"ポジ: {snapshot.positive} | "
+            f"ネガ: {snapshot.negative} | "
+            f"中立: {snapshot.neutral}"
+        )
+
+    # ──────────────────────────────────────────────────────────────────────
+    # ウィンドウイベント
+    # ──────────────────────────────────────────────────────────────────────
+
+    def closeEvent(self, event) -> None:  # type: ignore[override]
+        """ウィンドウを閉じる前にワーカーを安全に停止する。"""
+        self._stop_worker()
+        super().closeEvent(event)

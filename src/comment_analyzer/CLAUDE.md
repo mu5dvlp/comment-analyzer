@@ -1,0 +1,86 @@
+# src/comment_analyzer/ 詳細設計
+
+## データフロー
+
+```
+CommentSource.fetch()                     ← poll_interval 秒間隔でポーリング
+      │ list[Comment]
+      ▼
+AnalysisSession.poll()  (core/pipeline.py)
+      │ ├─ SentimentAnalyzer.analyze(text) → SentimentScore(極性・スコア・根拠語)
+      │ └─ KeywordExtractor.extract(text)  → 内容語リスト
+      ▼
+CommentAggregator.add()  (core/aggregator.py)
+      │ ユーザー別統計 / 単語頻度 / 時系列バケット / 直近コメント を更新
+      ▼
+CommentAggregator.snapshot() → Snapshot(不変)
+      │ AnalysisWorker(QThread) が snapshot_ready シグナルで emit
+      ▼
+MainWindow  →  フィード / UserRatioChart / WordCloudView / TimelineChart
+```
+
+## スレッドモデル
+
+- 取得・分析・集計はすべて `gui/worker.py` の **AnalysisWorker(QThread)** 内で実行する
+- GUIスレッドへは **frozen dataclass の Snapshot** をシグナル経由で渡すだけ。CommentAggregator 自体はスレッド安全ではないため、ワーカースレッド以外から触らないこと
+- ワーカーは poll_interval を0.1秒刻みで分割して待機し、停止要求(`stop()`)に即応する
+- チャート再描画は2秒、ワードクラウド生成は3秒にスロットルしてUI負荷を抑える(main_window.py)
+
+## モジュール別の役割
+
+### domain/ — 契約(他層に依存しない)
+- `models.py`: `Comment` / `SentimentScore` / `AnalyzedComment` / `Token` / `UserSentimentStats` / `Snapshot`。全てfrozen
+- `interfaces.py`: `CommentSource` / `SentimentAnalyzer` / `KeywordExtractor` の抽象と `CommentSourceError`。エラーmessageはGUIに直接表示されるため日本語必須
+
+### core/ — 純粋ロジック
+- `aggregator.py`: 集計本体。時系列は `bucket_seconds`(既定10秒)単位のバケット、直近コメントは `recent_limit`(既定200件)のdeque
+- `pipeline.py`: `AnalysisSession`。依存はすべてコンストラクタ注入。GUIはこのクラスと Snapshot しか知らない
+
+### sources/ — CommentSource 実装
+- `youtube.py`: YouTube Data API v3 をRESTで直接呼ぶ(google-api-python-client不使用)
+  - `connect()`: `/videos?part=liveStreamingDetails` で `activeLiveChatId` を解決
+  - `fetch()`: `/liveChat/messages?part=snippet,authorDetails`。`nextPageToken` を引き継ぎ、`pollingIntervalMillis` を `poll_interval` に反映(最低1.0秒、未取得時5.0秒)
+  - `parse_video_id()`: `watch?v=` / `youtu.be/` / `/live/` / 素のID(11文字)に対応
+  - クォータ注意: liveChat/messages は呼び出しコストが高め。ポーリング間隔はAPIの指示値に従う
+- `demo.py`: APIキー不要の動作確認用。内蔵コメントプールからランダム生成。`rng` 注入でテスト時にシード固定可
+
+### nlp/ — 言語解析実装
+- `tokenizer.py`: Janomeのラッパー。`Token(surface, base_form, 品詞大分類)` に正規化
+- `sentiment_dict.json`: `{"単語": スコア}`(-1.0〜1.0、正=ポジ)のフラットJSON、340語超。**オリジナル作成。既存極性辞書のコピー禁止**。動詞・形容詞は基本形で登録(base_form照合のため)
+- `analyzer.py`: `DictionarySentimentAnalyzer`
+  - base_form → surface の順で辞書照合。合計スコアの符号で POSITIVE / NEGATIVE / NEUTRAL
+  - 否定処理: ヒット語の直後2トークン以内の「ない/ぬ/ん(助動詞)」でスコア反転(「好きじゃない」→ネガ)
+  - 絵文字・記号(草の「w」等)は部分文字列照合で補足(トークン照合との二重カウント防止あり)
+- `keywords.py`: `JanomeKeywordExtractor`。名詞/形容詞/動詞の基本形を抽出し、非自立・代名詞・数・接尾・ストップワード・1文字ひらがなを除外
+
+### config/
+- `settings.py`: `AppSettings`(source_type / youtube_api_key / stream_url)。platformdirs でOS標準の設定ディレクトリにJSON保存。壊れたファイルは黙ってデフォルトに戻す
+
+### gui/
+- `worker.py`: AnalysisWorker。`snapshot_ready(Snapshot)` / `error(str)` シグナル
+- `main_window.py`: 上部バー(取得元/URL/開始停止/設定) + 左フィード + 右3タブ + ステータスバー
+- `charts.py`: matplotlib埋め込み。UserRatioChart(上位10人の積み上げ横棒)、TimelineChart(時系列)
+- `wordcloud_view.py`: wordcloud → PNG → QPixmap。日本語フォントは `utils/fonts.py` で解決
+- `settings_dialog.py`: APIキー(パスワード表示)・デフォルトURL・取得元の編集
+
+### main.py — 組み立て(Composition Root)
+具象実装(sources/nlp)のimportはここの `build_session` ファクトリに集約。GUI部品には漏らさない。
+
+## 拡張ガイド
+
+### 新しい配信プラットフォームを追加する
+1. `sources/` に `CommentSource` 実装を追加(`connect`/`fetch`/`poll_interval`。エラーは日本語messageの `CommentSourceError`)
+2. `config/settings.py` に `SOURCE_XXX` 定数を追加
+3. `main.py` の `build_session` に分岐を追加し、`gui/main_window.py` の取得元コンボに表示名を追加
+4. テストはフェイクセッション注入で実ネットワークなしで書く(`tests/test_youtube_source.py` 参照)
+
+### 感情分析エンジンを差し替える(例: MLモデル)
+1. `nlp/` に `SentimentAnalyzer` 実装を追加(`analyze(text) -> SentimentScore`)
+2. `main.py` の `build_session` で注入を切り替える
+3. 外部APIやHugging Faceトークンが必要な場合は**コードに埋め込まず**、`AppSettings` にフィールドを追加して設定ダイアログから入力させること
+
+## テスト方針
+
+- `tests/` はレイヤーごとにファイル分割。105件以上
+- ネットワーク・実API禁止。YouTubeはフェイクセッション、時刻依存はdatetime固定、乱数はシード注入
+- GUIは `QT_QPA_PLATFORM=offscreen` でのスモークテスト(構築・空Snapshot更新・ワーカーのシグナル発火)

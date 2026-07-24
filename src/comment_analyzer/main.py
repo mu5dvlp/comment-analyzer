@@ -1,0 +1,69 @@
+"""エントリポイント。
+
+`comment-analyzer` コマンド(pyproject.toml の scripts 定義)から呼び出される。
+具象実装(sources/nlp)の import はここに集約し、GUI モジュールには漏らさない。
+"""
+
+from __future__ import annotations
+
+import sys
+
+
+def main() -> None:
+    """アプリケーションを起動する。"""
+    # PySide6 の QApplication は他のどの Qt オブジェクトよりも先に生成する必要がある
+    from PySide6.QtWidgets import QApplication
+
+    app = QApplication(sys.argv)
+    app.setApplicationName("Comment Analyzer")
+
+    # matplotlib を日本語対応フォントで初期化
+    from comment_analyzer.utils.fonts import configure_matplotlib_japanese_font
+
+    configure_matplotlib_japanese_font()
+
+    # 設定を読み込む
+    from comment_analyzer.config.settings import SOURCE_DEMO, AppSettings
+
+    settings = AppSettings.load()
+
+    # ─── build_session ファクトリ ──────────────────────────────────────────
+    # GUI は build_session の中身を知らない。
+    # 具象実装(sources/nlp)はここだけでインポートする。
+    def build_session(s: AppSettings):  # type: ignore[return]
+        from comment_analyzer.core.aggregator import CommentAggregator
+        from comment_analyzer.core.pipeline import AnalysisSession
+        from comment_analyzer.nlp.analyzer import DictionarySentimentAnalyzer
+        from comment_analyzer.nlp.keywords import JanomeKeywordExtractor
+
+        analyzer = DictionarySentimentAnalyzer()
+        extractor = JanomeKeywordExtractor()
+        aggregator = CommentAggregator()
+
+        if s.source_type == SOURCE_DEMO:
+            from comment_analyzer.sources.demo import DemoCommentSource
+
+            source = DemoCommentSource()
+        else:
+            from comment_analyzer.sources.youtube import YouTubeCommentSource
+
+            source = YouTubeCommentSource(api_key=s.youtube_api_key, url=s.stream_url)
+
+        return AnalysisSession(
+            source=source,
+            analyzer=analyzer,
+            extractor=extractor,
+            aggregator=aggregator,
+        )
+
+    # ─── メインウィンドウ ──────────────────────────────────────────────────
+    from comment_analyzer.gui.main_window import MainWindow
+
+    window = MainWindow(settings=settings, build_session=build_session)
+    window.show()
+
+    sys.exit(app.exec())
+
+
+if __name__ == "__main__":
+    main()

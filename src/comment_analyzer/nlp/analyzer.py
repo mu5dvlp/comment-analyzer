@@ -1,0 +1,154 @@
+"""辞書ベースの日本語感情分析モジュール。"""
+
+from __future__ import annotations
+
+import json
+import re
+from pathlib import Path
+
+from comment_analyzer.domain.interfaces import SentimentAnalyzer
+from comment_analyzer.domain.models import Sentiment, SentimentScore
+from comment_analyzer.nlp.tokenizer import JanomeTokenizer
+
+# デフォルトの辞書パス
+_DEFAULT_DICT_PATH = Path(__file__).parent / "sentiment_dict.json"
+
+# 否定語として扱う語のセット(surface または base_form で照合)
+_NEGATION_WORDS = frozenset(["ない", "ぬ", "ません", "ん"])
+
+# 日本語文字の範囲(ひらがな・カタカナ・漢字・全角文字)
+_RE_JAPANESE = re.compile(r"[぀-ヿ㐀-䶿一-鿿豈-﫿＀-￯]")
+
+# 絵文字・特殊記号の範囲(変異セレクタ等を含む)
+_RE_EMOJI = re.compile(
+    r"[\U0001F000-\U0001FFFF -⯿☀-➿⬀-⯿"
+    r"︀-️⃐-⃿]"
+)
+
+
+# janomeが1トークンとして分割しにくい記号・スラング系エントリの判定に使う部分一致対象
+# キャラクターベースの絵文字や記号が含まれる場合は部分文字列照合を行う
+def _is_symbol_entry(word: str) -> bool:
+    """辞書エントリがjanomeで分割しにくい記号・絵文字・スラングかどうかを判定する。
+
+    形態素解析で正しくトークン化されにくい語(絵文字、数字記号系、ASCII記号・スラング等)を
+    部分文字列照合の対象として識別する。
+    日本語文字(ひらがな・カタカナ・漢字)を含む語はjanomeで通常解析可能なため除外する。
+    """
+    if not word:
+        return False
+    # 日本語文字を含む場合は通常のjanomeトークン照合で処理できる
+    if _RE_JAPANESE.search(word):
+        return False
+    # 絵文字を含む場合は部分文字列照合が必要
+    if _RE_EMOJI.search(word):
+        return True
+    # 数字のみ(888 等)、またはASCIIのみで構成される場合も部分文字列照合
+    return True
+
+
+class DictionarySentimentAnalyzer(SentimentAnalyzer):
+    """極性辞書を使った辞書ベースの感情分析クラス。
+
+    janome で形態素解析し、各トークンの base_form → surface の順で辞書照合する。
+    否定語が直後2トークン以内にある場合はスコアを反転させる。
+    絵文字・記号系エントリはテキストへの部分文字列一致でも照合する。
+    """
+
+    def __init__(self, dict_path: Path | None = None) -> None:
+        """初期化。
+
+        Parameters
+        ----------
+        dict_path:
+            極性辞書のJSONファイルパス。None の場合はデフォルト辞書を使用。
+        """
+        path = dict_path if dict_path is not None else _DEFAULT_DICT_PATH
+        with path.open(encoding="utf-8") as f:
+            self._dict: dict[str, float] = json.load(f)
+
+        self._tokenizer = JanomeTokenizer()
+
+        # 部分文字列照合対象のエントリを事前に分離しておく
+        self._symbol_entries: dict[str, float] = {
+            word: score for word, score in self._dict.items() if _is_symbol_entry(word)
+        }
+
+    def analyze(self, text: str) -> SentimentScore:
+        """テキストの感情極性を判定する。
+
+        Parameters
+        ----------
+        text:
+            解析対象のテキスト。
+
+        Returns
+        -------
+        SentimentScore
+            感情判定結果。score が正なら POSITIVE、負なら NEGATIVE、0 なら NEUTRAL。
+        """
+        tokens = self._tokenizer.tokenize(text)
+        total_score = 0.0
+        matched_words: list[str] = []
+
+        # トークンごとの照合済みフラグ(surface を追跡して二重カウント防止)
+        # symbol_entries の照合で既にカウントした語を記録する
+        symbol_matched: set[str] = set()
+
+        # 1. トークン列を走査して辞書照合 + 否定処理
+        for i, token in enumerate(tokens):
+            # base_form → surface の順で照合
+            key = token.base_form if token.base_form in self._dict else None
+            if key is None and token.surface in self._dict:
+                key = token.surface
+            # symbol_entries に含まれるトークンは後の部分文字列照合で処理するためスキップ
+            if key is not None and key in self._symbol_entries:
+                key = None
+
+            if key is not None:
+                score = self._dict[key]
+
+                # 否定処理: 直後2トークン以内に否定語があればスコア反転
+                negated = False
+                for j in range(i + 1, min(i + 3, len(tokens))):
+                    t = tokens[j]
+                    # surface または base_form が否定語に一致するか確認
+                    # 「ん」は助動詞の場合のみ否定語とする
+                    if t.surface in _NEGATION_WORDS or t.base_form in _NEGATION_WORDS:
+                        # 「ん」は助動詞のみ否定語として扱う
+                        if t.surface == "ん" or t.base_form == "ん":
+                            if t.part_of_speech == "助動詞":
+                                negated = True
+                                break
+                        else:
+                            negated = True
+                            break
+
+                if negated:
+                    score = -score
+
+                total_score += score
+                matched_words.append(key)
+                # このトークンのsurfaceを追跡(部分文字列照合との二重カウント防止)
+                symbol_matched.add(token.surface)
+
+        # 2. 記号・絵文字・スラング系エントリの部分文字列照合
+        for word, score in self._symbol_entries.items():
+            # トークン照合で既にマッチしたsurfaceと重複していないか確認しつつ部分一致判定
+            if word in text and word not in symbol_matched:
+                total_score += score
+                matched_words.append(word)
+
+        # 3. 感情ラベル判定
+        if total_score > 0:
+            sentiment = Sentiment.POSITIVE
+        elif total_score < 0:
+            sentiment = Sentiment.NEGATIVE
+        else:
+            sentiment = Sentiment.NEUTRAL
+
+        return SentimentScore(
+            sentiment=sentiment,
+            score=total_score,
+            matched_words=tuple(matched_words),
+        )
