@@ -11,12 +11,12 @@ AnalysisSession.poll()  (core/pipeline.py)
       │ └─ KeywordExtractor.extract(text)  → 内容語リスト
       ▼
 CommentAggregator.add()  (core/aggregator.py)
-      │ ユーザー別統計 / 単語頻度 / 時系列バケット / 直近コメント を更新
+      │ ユーザー別分布 / 単語頻度 / 時系列バケット / 直近コメント を更新
       ▼
 CommentAggregator.snapshot() → Snapshot(不変)
       │ AnalysisWorker(QThread) が snapshot_ready シグナルで emit
       ▼
-MainWindow  →  フィード / UserRatioChart / WordCloudView / TimelineChart
+MainWindow  →  フィード / SentimentIndexChart / WordNodesView / TimelineChart
 ```
 
 ## スレッドモデル
@@ -24,7 +24,9 @@ MainWindow  →  フィード / UserRatioChart / WordCloudView / TimelineChart
 - 取得・分析・集計はすべて `gui/worker.py` の **AnalysisWorker(QThread)** 内で実行する
 - GUIスレッドへは **frozen dataclass の Snapshot** をシグナル経由で渡すだけ。CommentAggregator 自体はスレッド安全ではないため、ワーカースレッド以外から触らないこと
 - ワーカーは poll_interval を0.1秒刻みで分割して待機し、停止要求(`stop()`)に即応する
-- チャート再描画は2秒、ワードクラウド生成は3秒にスロットルしてUI負荷を抑える(main_window.py)
+- チャート再描画は2秒、ワードノード再配置は3秒にスロットルしてUI負荷を抑える(main_window.py)。
+  MainWindow は最新Snapshotを `_last_snapshot` にキャッシュし、タブ内コントロール変更時は
+  ポーリングを待たずに即時再描画する
 
 ## モジュール別の役割
 
@@ -58,9 +60,18 @@ MainWindow  →  フィード / UserRatioChart / WordCloudView / TimelineChart
 
 ### gui/
 - `worker.py`: AnalysisWorker。`snapshot_ready(Snapshot)` / `error(str)` シグナル
-- `main_window.py`: 上部バー(取得元/URL/開始停止/設定) + 左フィード + 右3タブ + ステータスバー
-- `charts.py`: matplotlib埋め込み。UserRatioChart(上位10人の積み上げ横棒)、TimelineChart(時系列)
-- `wordcloud_view.py`: wordcloud → PNG → QPixmap。日本語フォントは `utils/fonts.py` で解決
+- `main_window.py`: QMainWindow。ツールバー(⚙設定) + 上部バー(取得元/URL/開始停止) +
+  左フィード + 右3タブ(ポジネガ指標/頻出ワード/コメント量推移) + ステータスバー
+- `charts.py`: matplotlib埋め込み
+  - `SentimentIndexChart`: `Snapshot.sentiment_index`(1ユーザー=1票で平均したポジ/中立/ネガ)を
+    1本の水平積み上げバーで表示
+  - `TimelineChart` + 純関数 `rebucket_timeline`: 最小粒度10秒の timeline をGUI選択の
+    集計間隔(10秒/1分/10分、既定1分)に合算し、表示範囲(直近5分/15分/1時間/全体)でフィルタ
+- `word_nodes_view.py`: `WordNodesView`。頻出語を円ノードの集まりで描画(半径∝√出現回数、
+  螺旋走査の単純円充填)。表示数はタブ内のスピンボックス(5〜100、既定30)で変更
+- タブ内コントロール方針: 表示に関する設定(表示数・間隔・範囲)は設定ダイアログではなく
+  各タブのコンテンツ内に置く。設定ダイアログはAPIキー等の接続設定のみ
+- 日本語表示は main.py の `configure_matplotlib_japanese_font()`(utils/fonts.py)に依存
 - `settings_dialog.py`: APIキー(パスワード表示)・デフォルトURL・取得元の編集
 
 ### main.py — 組み立て(Composition Root)
