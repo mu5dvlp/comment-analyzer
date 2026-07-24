@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+from collections.abc import Mapping
 from pathlib import Path
 
 from comment_analyzer.domain.interfaces import SentimentAnalyzer
@@ -55,17 +56,26 @@ class DictionarySentimentAnalyzer(SentimentAnalyzer):
     絵文字・記号系エントリはテキストへの部分文字列一致でも照合する。
     """
 
-    def __init__(self, dict_path: Path | None = None) -> None:
+    def __init__(
+        self,
+        dict_path: Path | None = None,
+        extra_scores: Mapping[str, float] | None = None,
+    ) -> None:
         """初期化。
 
         Parameters
         ----------
         dict_path:
             極性辞書のJSONファイルパス。None の場合はデフォルト辞書を使用。
+        extra_scores:
+            内蔵辞書に重ねる追加の極性スコア(ユーザー辞書)。
+            同じ単語は追加分が優先されるため、内蔵辞書の判定の上書きにも使える。
         """
         path = dict_path if dict_path is not None else _DEFAULT_DICT_PATH
         with path.open(encoding="utf-8") as f:
             self._dict: dict[str, float] = json.load(f)
+        if extra_scores:
+            self._dict.update(extra_scores)
 
         self._tokenizer = JanomeTokenizer()
 
