@@ -240,6 +240,17 @@ class MainWindow(QMainWindow):
         self._settings.stream_url = self._url_edit.text().strip()
         self._settings.save()
 
+        # YouTube は APIキーが必須。未設定なら接続を試みず設定画面へ誘導する
+        if self._settings.source_type == SOURCE_YOUTUBE and not self._settings.youtube_api_key:
+            answer = QMessageBox.question(
+                self,
+                "APIキー未設定",
+                "YouTube のコメント取得には APIキーが必要です。\n設定画面を開きますか?",
+            )
+            if answer == QMessageBox.StandardButton.Yes:
+                self._on_settings()
+            return
+
         # セッションを構築
         try:
             session = self._build_session(self._settings)
@@ -270,9 +281,19 @@ class MainWindow(QMainWindow):
         self._set_stopped_ui()
 
     def _stop_worker(self) -> None:
-        """ワーカーを安全に停止する。"""
+        """ワーカーに停止要求を送り、安全に解放する。"""
         if self._worker is not None:
             self._worker.stop()
+        self._release_worker()
+
+    def _release_worker(self) -> None:
+        """ワーカーの終了を待ってから参照を破棄する。
+
+        実行中の QThread への最後の参照を落とすと Qt が強制終了する
+        (QThread: Destroyed while thread is still running)ため、
+        参照破棄の前に必ず wait() で終了を確認する。
+        """
+        if self._worker is not None:
             self._worker.wait(5000)  # 最大5秒待機
             self._worker = None
 
@@ -327,14 +348,18 @@ class MainWindow(QMainWindow):
         self._timeline_chart.set_display_options(bucket, range_sec)
 
     def _on_worker_error(self, message: str) -> None:
-        """error シグナルを受け取り、警告を表示して UI を停止状態に戻す。"""
-        self._worker = None  # finished は来ないかもしれないのでここで解放
+        """error シグナルを受け取り、警告を表示して UI を停止状態に戻す。
+
+        error はスレッド終了前に emit されるため、実行中のスレッドを
+        破棄しないよう _release_worker() で終了を待ってから解放する。
+        """
+        self._release_worker()
         QMessageBox.warning(self, "取得エラー", message)
         self._set_stopped_ui()
 
     def _on_worker_finished(self) -> None:
         """ワーカー終了時に UI を停止状態に戻す。"""
-        self._worker = None
+        self._release_worker()
         self._set_stopped_ui()
 
     # ──────────────────────────────────────────────────────────────────────

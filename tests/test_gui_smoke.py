@@ -18,11 +18,12 @@ import pytest  # noqa: E402
 from PySide6.QtCore import QCoreApplication  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
-from comment_analyzer.config.settings import AppSettings  # noqa: E402
+from comment_analyzer.config.settings import SOURCE_YOUTUBE, AppSettings  # noqa: E402
 from comment_analyzer.core.aggregator import CommentAggregator  # noqa: E402
 from comment_analyzer.core.pipeline import AnalysisSession  # noqa: E402
 from comment_analyzer.domain.interfaces import (  # noqa: E402
     CommentSource,
+    CommentSourceError,
     KeywordExtractor,
     SentimentAnalyzer,
 )
@@ -409,3 +410,90 @@ def test_worker_snapshot_is_snapshot_type(qapp):
 
     assert len(received) >= 1
     assert isinstance(received[0], Snapshot)
+
+
+# ─── テスト: ワーカーエラー時のクラッシュ回帰 ──────────────────────────────
+
+
+class SlowFailingSource(CommentSource):
+    """fetch で即エラーを出し、close に時間がかかるソース(クラッシュ再現用)。"""
+
+    def connect(self) -> None:
+        pass
+
+    def fetch(self) -> list[Comment]:
+        raise CommentSourceError("テストエラー")
+
+    @property
+    def poll_interval(self) -> float:
+        return 1.0
+
+    def close(self) -> None:
+        time.sleep(0.5)  # error の emit 後もスレッドが生存し続ける状況を作る
+
+
+def _drain_events_until(qapp, condition, timeout_s: float = 5.0) -> bool:
+    """条件が成立するまでイベントループを回す。"""
+    deadline = time.monotonic() + timeout_s
+    while time.monotonic() < deadline:
+        qapp.processEvents()
+        if condition():
+            return True
+        time.sleep(0.02)
+    return condition()
+
+
+def test_worker_error_does_not_destroy_running_thread(qapp, monkeypatch):
+    """エラー受信時に実行中スレッドを破棄してクラッシュしないこと(回帰テスト)。
+
+    修正前は error シグナル受信時にワーカー参照を即座に破棄しており、
+    スレッドが終了処理中だと「QThread: Destroyed while thread is still
+    running」で強制終了していた。
+    """
+    from comment_analyzer.gui import main_window as mw_mod
+
+    warnings: list[tuple] = []
+    monkeypatch.setattr(
+        mw_mod.QMessageBox, "warning", staticmethod(lambda *a, **k: warnings.append(a))
+    )
+    monkeypatch.setattr(AppSettings, "save", lambda self, path=None: None)
+
+    def build(settings: AppSettings) -> AnalysisSession:
+        return AnalysisSession(
+            source=SlowFailingSource(),
+            analyzer=FakeAnalyzer(),
+            extractor=FakeExtractor(),
+            aggregator=CommentAggregator(),
+        )
+
+    window = mw_mod.MainWindow(settings=AppSettings(), build_session=build)
+    window._on_start()
+
+    # クラッシュせずワーカーが解放され、UIが停止状態へ復帰すること
+    assert _drain_events_until(qapp, lambda: window._worker is None)
+    assert warnings, "エラーダイアログが表示されること"
+    assert window._start_button.isEnabled()
+
+
+def test_start_youtube_without_api_key_prompts_settings(qapp, monkeypatch):
+    """YouTube選択でAPIキー未設定なら、接続を試みず設定画面へ誘導すること。"""
+    from comment_analyzer.gui import main_window as mw_mod
+
+    questions: list[tuple] = []
+    monkeypatch.setattr(
+        mw_mod.QMessageBox,
+        "question",
+        staticmethod(lambda *a, **k: questions.append(a) or mw_mod.QMessageBox.StandardButton.No),
+    )
+    monkeypatch.setattr(AppSettings, "save", lambda self, path=None: None)
+
+    def build(settings: AppSettings) -> AnalysisSession:
+        raise AssertionError("APIキー未設定時は build_session を呼ばないこと")
+
+    settings = AppSettings(source_type=SOURCE_YOUTUBE, stream_url="https://youtu.be/abcdefghijk")
+    window = mw_mod.MainWindow(settings=settings, build_session=build)
+    window._on_start()
+
+    assert questions, "誘導ダイアログが表示されること"
+    assert window._worker is None
+    assert window._start_button.isEnabled()
