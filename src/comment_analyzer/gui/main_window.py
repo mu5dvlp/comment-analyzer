@@ -99,6 +99,7 @@ class MainWindow(QMainWindow):
         # ─── ツールバー ───────────────────────────────────────────────────
         toolbar = QToolBar("メインツールバー", self)
         toolbar.setMovable(False)
+        toolbar.setStyleSheet("QToolBar { font-size: 15px; }")
         self.addToolBar(toolbar)
 
         settings_action = QAction("⚙ 設定", self)

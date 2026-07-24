@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (
     QFormLayout,
     QLabel,
     QLineEdit,
+    QSizePolicy,
     QVBoxLayout,
 )
 
@@ -34,7 +35,7 @@ class SettingsDialog(QDialog):
         super().__init__(parent)
         self._settings = settings
         self.setWindowTitle("設定")
-        self.setMinimumWidth(420)
+        self.setMinimumWidth(560)
         self._build_ui()
 
     def _build_ui(self) -> None:
@@ -54,6 +55,7 @@ class SettingsDialog(QDialog):
         # フォームレイアウト
         form = QFormLayout()
         form.setContentsMargins(0, 8, 0, 8)
+        form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.ExpandingFieldsGrow)
 
         # デフォルト取得元
         self._source_combo = QComboBox()
@@ -72,11 +74,13 @@ class SettingsDialog(QDialog):
         self._api_key_edit = QLineEdit(self._settings.youtube_api_key)
         self._api_key_edit.setEchoMode(QLineEdit.EchoMode.Password)
         self._api_key_edit.setPlaceholderText("YouTube Data API v3 キーを入力")
+        self._api_key_edit.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         form.addRow("YouTube APIキー:", self._api_key_edit)
 
         # デフォルト配信 URL
         self._url_edit = QLineEdit(self._settings.stream_url)
         self._url_edit.setPlaceholderText("https://www.youtube.com/watch?v=...")
+        self._url_edit.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         form.addRow("デフォルト配信URL:", self._url_edit)
 
         layout.addLayout(form)

@@ -218,6 +218,15 @@ def test_settings_dialog_builds(qapp):
     assert dialog is not None
 
 
+def test_settings_dialog_minimum_width(qapp):
+    """SettingsDialog の最小幅が560以上であることを確認する。"""
+    from comment_analyzer.gui.settings_dialog import SettingsDialog
+
+    settings = AppSettings()
+    dialog = SettingsDialog(settings=settings)
+    assert dialog.minimumWidth() >= 560
+
+
 # ─── テスト: 空スナップショットでの更新 ──────────────────────────────────
 
 
