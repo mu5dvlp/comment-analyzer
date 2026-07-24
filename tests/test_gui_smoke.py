@@ -121,9 +121,9 @@ def test_import_charts():
     from comment_analyzer.gui.charts import SentimentIndexChart, TimelineChart  # noqa: F401
 
 
-def test_import_wordcloud_view():
-    """WordCloudView がインポートできることを確認する。"""
-    from comment_analyzer.gui.wordcloud_view import WordCloudView  # noqa: F401
+def test_import_word_nodes_view():
+    """WordNodesView がインポートできることを確認する。"""
+    from comment_analyzer.gui.word_nodes_view import WordNodesView  # noqa: F401
 
 
 def test_import_settings_dialog():
@@ -187,11 +187,11 @@ def test_timeline_chart_builds(qapp):
     assert chart is not None
 
 
-def test_wordcloud_view_builds(qapp):
-    """WordCloudView が構築できることを確認する。"""
-    from comment_analyzer.gui.wordcloud_view import WordCloudView
+def test_word_nodes_view_builds(qapp):
+    """WordNodesView が構築できることを確認する。"""
+    from comment_analyzer.gui.word_nodes_view import WordNodesView
 
-    view = WordCloudView()
+    view = WordNodesView()
     assert view is not None
 
 
@@ -241,12 +241,31 @@ def test_timeline_chart_empty_snapshot(qapp):
     chart.update_snapshot(snapshot)  # クラッシュしないこと
 
 
-def test_wordcloud_view_empty_words(qapp):
-    """空の word_counts を渡しても WordCloudView がクラッシュしないことを確認する。"""
-    from comment_analyzer.gui.wordcloud_view import WordCloudView
+def test_word_nodes_view_empty_words(qapp):
+    """空の word_counts を渡しても WordNodesView がクラッシュしないことを確認する。"""
+    from comment_analyzer.gui.word_nodes_view import WordNodesView
 
-    view = WordCloudView()
-    view.update_words(())  # クラッシュしないこと
+    view = WordNodesView()
+    view.update_words((), top_n=30)  # クラッシュしないこと
+
+
+def test_word_nodes_view_with_data(qapp):
+    """データがある word_counts を渡して WordNodesView が描画できることを確認する。"""
+    from comment_analyzer.gui.word_nodes_view import WordNodesView
+
+    view = WordNodesView()
+    word_counts = (("テスト", 10), ("コメント", 8), ("配信", 5))
+    view.update_words(word_counts, top_n=30)  # クラッシュしないこと
+
+
+def test_word_nodes_view_spinbox_initial_value(qapp):
+    """MainWindow の頻出ワードタブのスピンボックス初期値が 30 であることを確認する。"""
+    from comment_analyzer.gui.main_window import MainWindow
+
+    settings = AppSettings()
+    window = MainWindow(settings=settings, build_session=_fake_build_session)
+    assert window._word_top_n_spin.value() == 30
+    window.close()
 
 
 def test_timeline_chart_with_data(qapp):

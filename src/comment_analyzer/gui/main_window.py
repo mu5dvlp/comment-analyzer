@@ -20,6 +20,7 @@ from PySide6.QtWidgets import (
     QListWidgetItem,
     QMessageBox,
     QPushButton,
+    QSpinBox,
     QSplitter,
     QStatusBar,
     QTabWidget,
@@ -32,7 +33,7 @@ from comment_analyzer.core.pipeline import AnalysisSession
 from comment_analyzer.domain.models import Sentiment, Snapshot
 from comment_analyzer.gui.charts import SentimentIndexChart, TimelineChart
 from comment_analyzer.gui.settings_dialog import SettingsDialog
-from comment_analyzer.gui.wordcloud_view import WordCloudView
+from comment_analyzer.gui.word_nodes_view import WordNodesView
 from comment_analyzer.gui.worker import AnalysisWorker
 
 # コメントフィードの最大表示件数
@@ -40,8 +41,8 @@ _FEED_MAX_ROWS = 200
 
 # チャート更新間隔(ミリ秒)
 _CHART_THROTTLE_MS = 2000
-# ワードクラウド更新間隔(ミリ秒)
-_WORDCLOUD_THROTTLE_MS = 3000
+# 頻出ワード更新間隔(ミリ秒)
+_WORD_THROTTLE_MS = 3000
 
 # 感情別背景色
 _COLOR_POSITIVE = QColor("#e8f5e9")
@@ -76,17 +77,16 @@ class MainWindow(QWidget):
         self._settings = settings
         self._build_session = build_session
         self._worker: AnalysisWorker | None = None
+        self._last_snapshot: Snapshot = Snapshot()
 
         # チャートスロットル用タイマー
         self._chart_timer = QElapsedTimer()
-        self._wc_timer = QElapsedTimer()
         # 初回は必ず描画させるため、十分に過去の値に初期化
         self._chart_timer.start()
-        self._wc_timer.start()
         # タイマーを十分過去扱いにするため elapsed をオーバーフロー相当にリセット
         # (QElapsedTimer.start() 直後は 0 ms のため、初回更新を強制するには別フラグで管理)
         self._chart_last_ms: int = -_CHART_THROTTLE_MS
-        self._wc_last_ms: int = -_WORDCLOUD_THROTTLE_MS
+        self._wc_last_ms: int = -_WORD_THROTTLE_MS
 
         self.setWindowTitle("Comment Analyzer")
         self.resize(1200, 700)
@@ -150,9 +150,26 @@ class MainWindow(QWidget):
         self._sentiment_chart = SentimentIndexChart()
         tabs.addTab(self._sentiment_chart, "ポジネガ指標")
 
-        # タブ2: ワードクラウド
-        self._wordcloud = WordCloudView()
-        tabs.addTab(self._wordcloud, "ワードクラウド")
+        # タブ2: 頻出ワード(ノード表示 + 表示数スピンボックス)
+        word_tab = QWidget()
+        word_layout = QVBoxLayout(word_tab)
+        word_layout.setContentsMargins(4, 4, 4, 4)
+        word_layout.setSpacing(4)
+
+        word_ctrl = QHBoxLayout()
+        word_ctrl.addWidget(QLabel("表示数:"))
+        self._word_top_n_spin = QSpinBox()
+        self._word_top_n_spin.setRange(5, 100)
+        self._word_top_n_spin.setValue(30)
+        self._word_top_n_spin.setSuffix(" 語")
+        self._word_top_n_spin.valueChanged.connect(self._on_word_top_n_changed)
+        word_ctrl.addWidget(self._word_top_n_spin)
+        word_ctrl.addStretch()
+        word_layout.addLayout(word_ctrl)
+
+        self._word_nodes = WordNodesView()
+        word_layout.addWidget(self._word_nodes, 1)
+        tabs.addTab(word_tab, "頻出ワード")
 
         # タブ3: コメント量推移
         self._timeline_chart = TimelineChart()
@@ -207,7 +224,7 @@ class MainWindow(QWidget):
         self._url_edit.setEnabled(False)
         # タイマーリセット(初回から描画させる)
         self._chart_last_ms = -_CHART_THROTTLE_MS
-        self._wc_last_ms = -_WORDCLOUD_THROTTLE_MS
+        self._wc_last_ms = -_WORD_THROTTLE_MS
         self._chart_timer.restart()
 
     def _on_stop(self) -> None:
@@ -243,6 +260,7 @@ class MainWindow(QWidget):
 
     def _on_snapshot(self, snapshot: Snapshot) -> None:
         """snapshot_ready シグナルを受け取り、UI を更新する。"""
+        self._last_snapshot = snapshot
         self._update_feed(snapshot)
         self._update_status(snapshot)
 
@@ -254,10 +272,16 @@ class MainWindow(QWidget):
             self._sentiment_chart.update_snapshot(snapshot)
             self._timeline_chart.update_snapshot(snapshot)
 
-        # ワードクラウド: 3秒以上経過したら更新
-        if elapsed_ms - self._wc_last_ms >= _WORDCLOUD_THROTTLE_MS:
+        # 頻出ワード: 3秒以上経過したら更新
+        if elapsed_ms - self._wc_last_ms >= _WORD_THROTTLE_MS:
             self._wc_last_ms = elapsed_ms
-            self._wordcloud.update_words(snapshot.word_counts)
+            self._word_nodes.update_words(snapshot.word_counts, self._word_top_n_spin.value())
+
+    def _on_word_top_n_changed(self) -> None:
+        """「表示数」スピンボックス変更時にキャッシュ済み Snapshot から即時再描画する。"""
+        self._word_nodes.update_words(
+            self._last_snapshot.word_counts, self._word_top_n_spin.value()
+        )
 
     def _on_worker_error(self, message: str) -> None:
         """error シグナルを受け取り、警告を表示して UI を停止状態に戻す。"""
