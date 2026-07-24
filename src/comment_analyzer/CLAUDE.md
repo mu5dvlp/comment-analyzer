@@ -49,6 +49,9 @@ MainWindow  →  フィード / SentimentIndexChart / WordNodesView / TimelineCh
 ### nlp/ — 言語解析実装
 - `tokenizer.py`: Janomeのラッパー。`Token(surface, base_form, 品詞大分類)` に正規化
 - `sentiment_dict.json`: `{"単語": スコア}`(-1.0〜1.0、正=ポジ)のフラットJSON、340語超。**オリジナル作成。既存極性辞書のコピー禁止**。動詞・形容詞は基本形で登録(base_form照合のため)
+- ユーザー辞書: `DictionarySentimentAnalyzer(extra_scores=...)` で内蔵辞書の上に重ねる。
+  同じ単語は追加分が優先。実体は `config/user_dict.py` が管理する設定ディレクトリの
+  `user_dict.json`(同形式)で、GUIの辞書エディタから編集し、次回セッション構築時に反映
 - `analyzer.py`: `DictionarySentimentAnalyzer`
   - base_form → surface の順で辞書照合。合計スコアの符号で POSITIVE / NEGATIVE / NEUTRAL
   - 否定処理: ヒット語の直後2トークン以内の「ない/ぬ/ん(助動詞)」でスコア反転(「好きじゃない」→ネガ)
@@ -57,6 +60,7 @@ MainWindow  →  フィード / SentimentIndexChart / WordNodesView / TimelineCh
 
 ### config/
 - `settings.py`: `AppSettings`(source_type / youtube_api_key / stream_url)。platformdirs でOS標準の設定ディレクトリにJSON保存。壊れたファイルは黙ってデフォルトに戻す
+- `user_dict.py`: ユーザー辞書(追加極性辞書)の読み書き。壊れたファイル・不正エントリは無視し、スコアは-1.0〜1.0に丸める
 
 ### gui/
 - `worker.py`: AnalysisWorker。`snapshot_ready(Snapshot)` / `error(str)` シグナル
@@ -65,14 +69,19 @@ MainWindow  →  フィード / SentimentIndexChart / WordNodesView / TimelineCh
 - `charts.py`: matplotlib埋め込み
   - `SentimentIndexChart`: `Snapshot.sentiment_index`(1ユーザー=1票で平均したポジ/中立/ネガ)を
     1本の水平積み上げバーで表示
-  - `TimelineChart` + 純関数 `rebucket_timeline`: 最小粒度10秒の timeline をGUI選択の
-    集計間隔(10秒/1分/10分、既定1分)に合算し、表示範囲(直近5分/15分/1時間/全体)でフィルタ
+  - `TimelineChart` + 純関数 `rebucket_timeline`: 最小粒度10秒の timeline(感情別カウントを
+    持つ `TimelineBucket`)をGUI選択の集計間隔(10秒/1分/10分、既定1分)に合算し、
+    表示範囲(直近5分/15分/1時間/全体)でフィルタ。表示モードはセグメント風トグルで
+    「合計(折れ線)」⇔「ポジネガ積み上げ(積み上げ棒)」を切替(`set_mode`)
+  - Figure は pyplot を使わず `matplotlib.figure.Figure` を直接生成すること
+    (pyplot はグローバルに FigureManager=隠しウィンドウを作るため)
 - `word_nodes_view.py`: `WordNodesView`。頻出語を円ノードの集まりで描画(半径∝√出現回数、
   螺旋走査の単純円充填)。表示数はタブ内のスピンボックス(5〜100、既定30)で変更
 - タブ内コントロール方針: 表示に関する設定(表示数・間隔・範囲)は設定ダイアログではなく
   各タブのコンテンツ内に置く。設定ダイアログはAPIキー等の接続設定のみ
 - 日本語表示は main.py の `configure_matplotlib_japanese_font()`(utils/fonts.py)に依存
 - `settings_dialog.py`: APIキー(パスワード表示)・デフォルトURL・取得元の編集
+- `dict_dialog.py`: ユーザー辞書エディタ(単語+スコアのテーブル編集、ツールバー「📖 辞書」から起動)
 
 ### main.py — 組み立て(Composition Root)
 具象実装(sources/nlp)のimportはここの `build_session` ファクトリに集約。GUI部品には漏らさない。
