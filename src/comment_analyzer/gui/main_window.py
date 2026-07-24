@@ -10,7 +10,7 @@ from __future__ import annotations
 from collections.abc import Callable
 
 from PySide6.QtCore import QElapsedTimer
-from PySide6.QtGui import QColor
+from PySide6.QtGui import QAction, QColor
 from PySide6.QtWidgets import (
     QComboBox,
     QHBoxLayout,
@@ -18,12 +18,13 @@ from PySide6.QtWidgets import (
     QLineEdit,
     QListWidget,
     QListWidgetItem,
+    QMainWindow,
     QMessageBox,
     QPushButton,
     QSpinBox,
     QSplitter,
-    QStatusBar,
     QTabWidget,
+    QToolBar,
     QVBoxLayout,
     QWidget,
 )
@@ -56,7 +57,7 @@ _SOURCE_OPTIONS: list[tuple[str, str]] = [
 ]
 
 
-class MainWindow(QWidget):
+class MainWindow(QMainWindow):
     """ライブ配信コメント分析ダッシュボードのメインウィンドウ。
 
     Parameters
@@ -94,7 +95,21 @@ class MainWindow(QWidget):
 
     def _build_ui(self) -> None:
         """ウィンドウ全体のレイアウトを構築する。"""
-        root = QVBoxLayout(self)
+        # ─── ツールバー ───────────────────────────────────────────────────
+        toolbar = QToolBar("メインツールバー", self)
+        toolbar.setMovable(False)
+        self.addToolBar(toolbar)
+
+        settings_action = QAction("⚙ 設定", self)
+        settings_action.setToolTip("アプリケーションの設定を開く")
+        settings_action.triggered.connect(self._on_settings)
+        toolbar.addAction(settings_action)
+        self._settings_action = settings_action
+
+        # ─── 中央ウィジェット ─────────────────────────────────────────────
+        central = QWidget()
+        self.setCentralWidget(central)
+        root = QVBoxLayout(central)
         root.setContentsMargins(8, 8, 8, 4)
         root.setSpacing(6)
 
@@ -127,11 +142,6 @@ class MainWindow(QWidget):
         self._stop_button.setEnabled(False)
         self._stop_button.clicked.connect(self._on_stop)
         top_bar.addWidget(self._stop_button)
-
-        settings_btn = QPushButton("設定")
-        settings_btn.setFixedWidth(60)
-        settings_btn.clicked.connect(self._on_settings)
-        top_bar.addWidget(settings_btn)
 
         root.addLayout(top_bar)
 
@@ -208,10 +218,9 @@ class MainWindow(QWidget):
         root.addWidget(splitter, 1)
 
         # ─── ステータスバー ───────────────────────────────────────────────
+        # QMainWindow は statusBar() を内蔵しているので、それを使う
         self._status_label = QLabel("コメント: 0件 | ポジ: 0 | ネガ: 0 | 中立: 0")
-        status_bar = QStatusBar()
-        status_bar.addWidget(self._status_label)
-        root.addWidget(status_bar)
+        self.statusBar().addWidget(self._status_label)
 
     # ──────────────────────────────────────────────────────────────────────
     # コントロール操作
@@ -275,7 +284,7 @@ class MainWindow(QWidget):
         self._url_edit.setEnabled(True)
 
     def _on_settings(self) -> None:
-        """「設定」ボタン押下時の処理。"""
+        """「設定」アクション実行時の処理。"""
         dialog = SettingsDialog(self._settings, parent=self)
         if dialog.exec():
             # 設定が更新・保存された後に UI に反映

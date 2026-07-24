@@ -171,6 +171,23 @@ def test_main_window_stop_button_disabled(qapp):
     window.close()
 
 
+def test_main_window_toolbar_has_settings_action(qapp):
+    """ツールバーに「設定」アクションが存在することを確認する。"""
+    from PySide6.QtWidgets import QToolBar
+
+    from comment_analyzer.gui.main_window import MainWindow
+
+    settings = AppSettings()
+    window = MainWindow(settings=settings, build_session=_fake_build_session)
+    # QToolBar を取得してアクションに「設定」テキストがあることを確認
+    toolbars = window.findChildren(QToolBar)
+    assert toolbars, "ツールバーが見つからない"
+    toolbar_actions = toolbars[0].actions()
+    action_texts = [a.text() for a in toolbar_actions]
+    assert any("設定" in t for t in action_texts), f"設定アクションが見つからない: {action_texts}"
+    window.close()
+
+
 def test_sentiment_index_chart_builds(qapp):
     """SentimentIndexChart が構築できることを確認する。"""
     from comment_analyzer.gui.charts import SentimentIndexChart
