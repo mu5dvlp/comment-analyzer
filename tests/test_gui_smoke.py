@@ -281,6 +281,67 @@ def test_timeline_chart_with_data(qapp):
     chart.update_snapshot(snapshot)  # クラッシュしないこと
 
 
+# ─── テスト: rebucket_timeline 純関数 ────────────────────────────────────
+
+
+def test_rebucket_timeline_empty():
+    """空のタイムラインを渡すと空が返ることを確認する。"""
+    from comment_analyzer.gui.charts import rebucket_timeline
+
+    now = datetime.now(tz=timezone.utc)
+    result = rebucket_timeline((), 60, None, now)
+    assert result == ()
+
+
+def test_rebucket_timeline_merges_buckets():
+    """10秒バケットを60秒単位に合算できることを確認する。"""
+    from comment_analyzer.gui.charts import rebucket_timeline
+
+    base = datetime(2024, 1, 1, 12, 0, 0, tzinfo=timezone.utc)
+    timeline = (
+        (datetime(2024, 1, 1, 12, 0, 0, tzinfo=timezone.utc), 3),
+        (datetime(2024, 1, 1, 12, 0, 10, tzinfo=timezone.utc), 2),
+        (datetime(2024, 1, 1, 12, 0, 20, tzinfo=timezone.utc), 1),
+        (datetime(2024, 1, 1, 12, 1, 0, tzinfo=timezone.utc), 5),
+    )
+    now = datetime(2024, 1, 1, 12, 5, 0, tzinfo=timezone.utc)
+    result = rebucket_timeline(timeline, 60, None, now)
+    # 最初の3バケットが60秒バケットに合算される
+    assert len(result) == 2
+    assert result[0][1] == 6  # 3+2+1
+    assert result[1][1] == 5
+    _ = base  # 未使用変数の警告抑制
+
+
+def test_rebucket_timeline_range_filter():
+    """range_seconds によって古いバケットが除外されることを確認する。"""
+    from comment_analyzer.gui.charts import rebucket_timeline
+
+    now = datetime(2024, 1, 1, 12, 5, 0, tzinfo=timezone.utc)
+    timeline = (
+        (datetime(2024, 1, 1, 11, 49, 0, tzinfo=timezone.utc), 10),  # 16分以上前(除外対象)
+        (datetime(2024, 1, 1, 12, 0, 0, tzinfo=timezone.utc), 5),  # 直近
+        (datetime(2024, 1, 1, 12, 4, 50, tzinfo=timezone.utc), 2),  # 直近
+    )
+    result = rebucket_timeline(timeline, 60, 900, now)  # 直近15分
+    # 11:49 のバケットは除外される(cutoff = 11:50:00 未満は除外)
+    assert not any(c == 10 for _, c in result)
+    assert len(result) >= 1
+
+
+def test_timeline_combo_initial_values(qapp):
+    """コメント量推移タブのコンボ初期値を確認する。"""
+    from comment_analyzer.gui.main_window import MainWindow
+
+    settings = AppSettings()
+    window = MainWindow(settings=settings, build_session=_fake_build_session)
+    # 間隔: 初期値「1分ごと」= 60秒
+    assert window._bucket_combo.currentData() == 60
+    # 表示範囲: 初期値「直近15分」= 900秒
+    assert window._range_combo.currentData() == 900
+    window.close()
+
+
 # ─── テスト: AnalysisWorker のシグナル ──────────────────────────────────
 
 

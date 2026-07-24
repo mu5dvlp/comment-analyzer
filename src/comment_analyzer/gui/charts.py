@@ -112,10 +112,55 @@ class SentimentIndexChart(FigureCanvasQTAgg):
         self.draw_idle()
 
 
+def rebucket_timeline(
+    timeline: tuple[tuple[datetime, int], ...],
+    bucket_seconds: int,
+    range_seconds: int | None,
+    now: datetime,
+) -> tuple[tuple[datetime, int], ...]:
+    """タイムラインを再集計する純関数。
+
+    Snapshot.timeline(10秒バケット)を bucket_seconds 単位に合算し、
+    range_seconds が None でなければ now - range_seconds より古いバケットを除外する。
+
+    Parameters
+    ----------
+    timeline:
+        (バケット開始時刻, コメント数) のタプル列(10秒バケット)。
+    bucket_seconds:
+        再集計する粒度(10 / 60 / 600 秒)。
+    range_seconds:
+        表示範囲(秒)。None なら全期間。
+    now:
+        現在時刻(範囲フィルタの基準点)。
+    """
+    if not timeline:
+        return ()
+
+    # 範囲フィルタ
+    if range_seconds is not None:
+        cutoff = now.timestamp() - range_seconds
+        timeline = tuple((t, c) for t, c in timeline if t.timestamp() >= cutoff)
+
+    if not timeline:
+        return ()
+
+    # bucket_seconds 単位に合算
+    merged: dict[int, int] = {}
+    for t, c in timeline:
+        key = int(t.timestamp()) // bucket_seconds * bucket_seconds
+        merged[key] = merged.get(key, 0) + c
+
+    return tuple(
+        (datetime.fromtimestamp(k, tz=timeline[0][0].tzinfo), v) for k, v in sorted(merged.items())
+    )
+
+
 class TimelineChart(FigureCanvasQTAgg):
     """コメント量の時系列グラフ(折れ線グラフ)。
 
-    x 軸は HH:MM:SS 形式の時刻ラベルを表示する。
+    set_display_options(bucket_seconds, range_seconds) で集計間隔と表示範囲を設定し、
+    update_snapshot でキャッシュした timeline を rebucket して描画する。
     """
 
     def __init__(self) -> None:
@@ -123,6 +168,12 @@ class TimelineChart(FigureCanvasQTAgg):
         super().__init__(self._fig)
         self._fig.patch.set_facecolor("white")
         self._ax.set_facecolor("white")
+        # 集計間隔(秒): 初期値 1分
+        self._bucket_seconds: int = 60
+        # 表示範囲(秒): 初期値 直近15分
+        self._range_seconds: int | None = 900
+        # キャッシュ済みの生タイムライン
+        self._cached_timeline: tuple[tuple[datetime, int], ...] = ()
         self._show_waiting()
 
     def _show_waiting(self) -> None:
@@ -141,9 +192,24 @@ class TimelineChart(FigureCanvasQTAgg):
         )
         self.draw_idle()
 
+    def set_display_options(self, bucket_seconds: int, range_seconds: int | None) -> None:
+        """集計間隔と表示範囲を設定する。キャッシュ済みタイムラインを即時再描画する。"""
+        self._bucket_seconds = bucket_seconds
+        self._range_seconds = range_seconds
+        self._redraw()
+
     def update_snapshot(self, snapshot: Snapshot) -> None:
-        """スナップショットを受け取り、時系列グラフを再描画する。"""
-        timeline = snapshot.timeline
+        """スナップショットを受け取り、キャッシュして再描画する。"""
+        self._cached_timeline = snapshot.timeline
+        self._redraw()
+
+    def _redraw(self) -> None:
+        """キャッシュ済みタイムラインを現在の設定で再描画する。"""
+        now = datetime.now().astimezone()
+        timeline = rebucket_timeline(
+            self._cached_timeline, self._bucket_seconds, self._range_seconds, now
+        )
+
         if not timeline:
             self._show_waiting()
             return
@@ -152,7 +218,10 @@ class TimelineChart(FigureCanvasQTAgg):
 
         times: list[datetime] = [t for t, _ in timeline]
         counts: list[int] = [c for _, c in timeline]
-        labels = [t.strftime("%H:%M:%S") for t in times]
+
+        # x 軸ラベルのフォーマット: 10分バケットは HH:MM、それ以外は HH:MM:SS
+        fmt = "%H:%M" if self._bucket_seconds >= 600 else "%H:%M:%S"
+        labels = [t.strftime(fmt) for t in times]
 
         self._ax.plot(
             range(len(counts)), counts, color="#2196f3", linewidth=1.5, marker="o", markersize=3

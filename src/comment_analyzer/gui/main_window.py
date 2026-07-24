@@ -171,9 +171,37 @@ class MainWindow(QWidget):
         word_layout.addWidget(self._word_nodes, 1)
         tabs.addTab(word_tab, "頻出ワード")
 
-        # タブ3: コメント量推移
+        # タブ3: コメント量推移(集計間隔・表示範囲コントロール付き)
+        timeline_tab = QWidget()
+        timeline_layout = QVBoxLayout(timeline_tab)
+        timeline_layout.setContentsMargins(4, 4, 4, 4)
+        timeline_layout.setSpacing(4)
+
+        timeline_ctrl = QHBoxLayout()
+        timeline_ctrl.addWidget(QLabel("間隔:"))
+        self._bucket_combo = QComboBox()
+        self._bucket_combo.addItem("10秒ごと", userData=10)
+        self._bucket_combo.addItem("1分ごと", userData=60)
+        self._bucket_combo.addItem("10分ごと", userData=600)
+        self._bucket_combo.setCurrentIndex(1)  # 初期値: 1分ごと
+        self._bucket_combo.currentIndexChanged.connect(self._on_timeline_options_changed)
+        timeline_ctrl.addWidget(self._bucket_combo)
+
+        timeline_ctrl.addWidget(QLabel("表示範囲:"))
+        self._range_combo = QComboBox()
+        self._range_combo.addItem("直近5分", userData=300)
+        self._range_combo.addItem("直近15分", userData=900)
+        self._range_combo.addItem("直近1時間", userData=3600)
+        self._range_combo.addItem("全体", userData=None)
+        self._range_combo.setCurrentIndex(1)  # 初期値: 直近15分
+        self._range_combo.currentIndexChanged.connect(self._on_timeline_options_changed)
+        timeline_ctrl.addWidget(self._range_combo)
+        timeline_ctrl.addStretch()
+        timeline_layout.addLayout(timeline_ctrl)
+
         self._timeline_chart = TimelineChart()
-        tabs.addTab(self._timeline_chart, "コメント量推移")
+        timeline_layout.addWidget(self._timeline_chart, 1)
+        tabs.addTab(timeline_tab, "コメント量推移")
 
         splitter.addWidget(tabs)
         splitter.setSizes([400, 800])
@@ -282,6 +310,12 @@ class MainWindow(QWidget):
         self._word_nodes.update_words(
             self._last_snapshot.word_counts, self._word_top_n_spin.value()
         )
+
+    def _on_timeline_options_changed(self) -> None:
+        """集計間隔・表示範囲コンボ変更時にキャッシュ済み Snapshot から即時再描画する。"""
+        bucket = self._bucket_combo.currentData()
+        range_sec = self._range_combo.currentData()
+        self._timeline_chart.set_display_options(bucket, range_sec)
 
     def _on_worker_error(self, message: str) -> None:
         """error シグナルを受け取り、警告を表示して UI を停止状態に戻す。"""
