@@ -9,8 +9,8 @@ from __future__ import annotations
 
 from datetime import datetime
 
-import matplotlib.pyplot as plt
 from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg
+from matplotlib.figure import Figure
 
 from comment_analyzer.domain.models import Snapshot, TimelineBucket
 
@@ -31,7 +31,8 @@ class SentimentIndexChart(FigureCanvasQTAgg):
     """
 
     def __init__(self) -> None:
-        self._fig, self._ax = plt.subplots(figsize=(5, 2))
+        self._fig = Figure(figsize=(5, 2))
+        self._ax = self._fig.add_subplot(111)
         super().__init__(self._fig)
         self._fig.patch.set_facecolor("white")
         self._ax.set_facecolor("white")
@@ -172,7 +173,8 @@ class TimelineChart(FigureCanvasQTAgg):
     """
 
     def __init__(self) -> None:
-        self._fig, self._ax = plt.subplots(figsize=(5, 3))
+        self._fig = Figure(figsize=(5, 3))
+        self._ax = self._fig.add_subplot(111)
         super().__init__(self._fig)
         self._fig.patch.set_facecolor("white")
         self._ax.set_facecolor("white")

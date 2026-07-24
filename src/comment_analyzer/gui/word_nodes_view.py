@@ -8,9 +8,11 @@ from __future__ import annotations
 
 import math
 
-import matplotlib.pyplot as plt
 import numpy as np
+from matplotlib import colormaps
 from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg
+from matplotlib.figure import Figure
+from matplotlib.patches import Circle
 
 # ノードの最小半径(フォントが読める最小サイズ)
 _MIN_RADIUS = 0.05
@@ -91,7 +93,8 @@ class WordNodesView(FigureCanvasQTAgg):
     """
 
     def __init__(self) -> None:
-        self._fig, self._ax = plt.subplots(figsize=(5, 4))
+        self._fig = Figure(figsize=(5, 4))
+        self._ax = self._fig.add_subplot(111)
         super().__init__(self._fig)
         self._fig.patch.set_facecolor("white")
         self._ax.set_facecolor("white")
@@ -156,14 +159,14 @@ class WordNodesView(FigureCanvasQTAgg):
         nodes = _place_nodes(words)
         max_count = max(c for _, c in words)
 
-        cmap = plt.get_cmap("Blues")
+        cmap = colormaps["Blues"]
 
         for word, count, x, y, radius in nodes:
             # 頻度に応じた色(薄め: 0.2〜0.7 の範囲)
             intensity = 0.2 + 0.5 * math.sqrt(count) / math.sqrt(max_count)
             color = cmap(intensity)
 
-            circle = plt.Circle(
+            circle = Circle(
                 (x, y),
                 radius,
                 color=color,
