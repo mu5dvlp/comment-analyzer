@@ -78,9 +78,13 @@ class UserSentimentStats:
 class Snapshot:
     """集計結果のスナップショット。GUI描画はこのオブジェクトだけを参照する。
 
+    - sentiment_index: ユーザーごとの発言分布(ポジ/中立/ネガ)を合計1に正規化し、
+      全ユーザーで平均した (ポジ, 中立, ネガ) の指標。1ユーザー=1票の扱いになるため
+      コメント数の多いユーザーに支配されない。ユーザーがいない間は全て0.0
     - top_users: コメント数の多い順のユーザー別統計
     - word_counts: (単語, 出現回数) を出現回数の多い順に並べたもの
-    - timeline: (バケット開始時刻, コメント数) を時刻順に並べたもの
+    - timeline: (バケット開始時刻, コメント数) を時刻順に並べたもの。
+      バケット幅は集計側の最小粒度(既定10秒)で、表示上の再集計はGUI側で行う
     - recent: 新しい順の直近コメント(フィード表示用)
     """
 
@@ -88,6 +92,8 @@ class Snapshot:
     positive: int = 0
     negative: int = 0
     neutral: int = 0
+    user_count: int = 0
+    sentiment_index: tuple[float, float, float] = (0.0, 0.0, 0.0)
     top_users: tuple[UserSentimentStats, ...] = field(default=())
     word_counts: tuple[tuple[str, int], ...] = field(default=())
     timeline: tuple[tuple[datetime, int], ...] = field(default=())

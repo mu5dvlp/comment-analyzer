@@ -22,6 +22,8 @@ class CommentAggregator:
     """分析済みコメントを受け取り、ユーザー別統計・単語頻度・時系列を集計する。"""
 
     def __init__(self, bucket_seconds: int = 10, recent_limit: int = 200) -> None:
+        # bucket_seconds は時系列の「最小粒度」。GUI側の表示間隔(10秒/1分/10分)は
+        # この粒度のバケットを再集計して作るため、10の約数以外にしないこと。
         self._bucket_seconds = bucket_seconds
         self._sentiment_counts: Counter[Sentiment] = Counter()
         # author_id -> (表示名, Counter[Sentiment])
@@ -62,6 +64,14 @@ class CommentAggregator:
         ]
         users.sort(key=lambda u: u.total, reverse=True)
 
+        # ユーザーごとに (ポジ, 中立, ネガ) を合計1に正規化して平均 → 1ユーザー=1票の指標
+        index = (0.0, 0.0, 0.0)
+        if users:
+            pos = sum(u.positive / u.total for u in users if u.total)
+            neu = sum(u.neutral / u.total for u in users if u.total)
+            neg = sum(u.negative / u.total for u in users if u.total)
+            index = (pos / len(users), neu / len(users), neg / len(users))
+
         timeline = tuple(
             (datetime.fromtimestamp(epoch, tz=timezone.utc).astimezone(), count)
             for epoch, count in sorted(self._timeline.items())
@@ -72,6 +82,8 @@ class CommentAggregator:
             positive=self._sentiment_counts[Sentiment.POSITIVE],
             negative=self._sentiment_counts[Sentiment.NEGATIVE],
             neutral=self._sentiment_counts[Sentiment.NEUTRAL],
+            user_count=len(users),
+            sentiment_index=index,
             top_users=tuple(users[:top_users]),
             word_counts=tuple(self._word_counts.most_common(top_words)),
             timeline=timeline,

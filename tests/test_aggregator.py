@@ -47,6 +47,36 @@ def test_sentiment_and_user_counts():
     assert snapshot.top_users[0].negative == 1
 
 
+def test_sentiment_index_normalizes_per_user():
+    agg = CommentAggregator()
+    # ユーザーA: ポジ3件 → 分布 (1, 0, 0)
+    for _ in range(3):
+        agg.add(make_analyzed("u1", "A", Sentiment.POSITIVE))
+    # ユーザーB: ネガ1件 → 分布 (0, 0, 1)
+    agg.add(make_analyzed("u2", "B", Sentiment.NEGATIVE))
+
+    snapshot = agg.snapshot()
+    assert snapshot.user_count == 2
+    # 1ユーザー=1票: コメント数の差(3件 vs 1件)に関わらず平均は (0.5, 0, 0.5)
+    assert snapshot.sentiment_index == (0.5, 0.0, 0.5)
+
+
+def test_sentiment_index_empty():
+    snapshot = CommentAggregator().snapshot()
+    assert snapshot.user_count == 0
+    assert snapshot.sentiment_index == (0.0, 0.0, 0.0)
+
+
+def test_sentiment_index_mixed_user():
+    agg = CommentAggregator()
+    agg.add(make_analyzed("u1", "A", Sentiment.POSITIVE))
+    agg.add(make_analyzed("u1", "A", Sentiment.NEUTRAL))
+
+    index = agg.snapshot().sentiment_index
+    assert index == (0.5, 0.5, 0.0)
+    assert sum(index) == 1.0
+
+
 def test_word_counts_sorted_by_frequency():
     agg = CommentAggregator()
     agg.add(make_analyzed(), keywords=["猫", "犬"])
