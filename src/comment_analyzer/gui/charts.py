@@ -1,7 +1,8 @@
 """matplotlib 埋め込みチャートウィジェット。
 
-UserRatioChart  : ユーザー別ポジ/ネガ/中立の積み上げ横棒グラフ
-TimelineChart   : コメント量の時系列グラフ
+SentimentIndexChart : 全ユーザー平均のポジ/中立/ネガ指標を1本の水平積み上げバーで表示
+TimelineChart       : コメント量の時系列グラフ
+rebucket_timeline   : タイムライン再集計の純関数
 """
 
 from __future__ import annotations
@@ -18,18 +19,19 @@ _COLOR_POSITIVE = "#4caf50"
 _COLOR_NEGATIVE = "#f44336"
 _COLOR_NEUTRAL = "#9e9e9e"
 
-# グラフに表示するユーザー上位数
-_TOP_N_USERS = 10
+# セグメントにラベルを表示する最小幅(割合)
+_LABEL_MIN_PCT = 0.08
 
 
-class UserRatioChart(FigureCanvasQTAgg):
-    """ユーザー別ポジ/ネガ/中立 コメント比率の積み上げ横棒グラフ。
+class SentimentIndexChart(FigureCanvasQTAgg):
+    """全ユーザー平均のポジ/中立/ネガ指標を1本の水平積み上げバーで表示するチャート。
 
-    1位ユーザーが最上段になるよう描画する。
+    Snapshot.sentiment_index の (ポジ, 中立, ネガ) を合計100%の積み上げバーとして描画する。
+    1ユーザー=1票の重み付けになるため、コメント数の多いユーザーに支配されない。
     """
 
     def __init__(self) -> None:
-        self._fig, self._ax = plt.subplots(figsize=(5, 4))
+        self._fig, self._ax = plt.subplots(figsize=(5, 2))
         super().__init__(self._fig)
         self._fig.patch.set_facecolor("white")
         self._ax.set_facecolor("white")
@@ -52,37 +54,59 @@ class UserRatioChart(FigureCanvasQTAgg):
         self.draw_idle()
 
     def update_snapshot(self, snapshot: Snapshot) -> None:
-        """スナップショットを受け取り、グラフを再描画する。"""
-        users = snapshot.top_users[:_TOP_N_USERS]
-        if not users:
+        """スナップショットを受け取り、ポジネガ指標バーを再描画する。"""
+        if snapshot.user_count == 0:
             self._show_waiting()
             return
 
+        pos, neu, neg = snapshot.sentiment_index
+        total = pos + neu + neg
+        if total == 0:
+            self._show_waiting()
+            return
+
+        # 合計1に正規化してパーセント表示用の値を計算
+        pos_pct = pos / total * 100
+        neu_pct = neu / total * 100
+        neg_pct = neg / total * 100
+
         self._ax.clear()
 
-        # 1位が最上段になるよう逆順で描画
-        users_rev = list(reversed(users))
-        names = [u.author_name for u in users_rev]
-        positives = [u.positive for u in users_rev]
-        negatives = [u.negative for u in users_rev]
-        neutrals = [u.neutral for u in users_rev]
-
-        y = range(len(names))
-
-        bars_pos = self._ax.barh(y, positives, color=_COLOR_POSITIVE, label="ポジティブ")
-        bars_neu = self._ax.barh(y, neutrals, left=positives, color=_COLOR_NEUTRAL, label="中立")
-        left_neg = [p + n for p, n in zip(positives, neutrals, strict=True)]
-        bars_neg = self._ax.barh(
-            y, negatives, left=left_neg, color=_COLOR_NEGATIVE, label="ネガティブ"
+        # 1本の水平積み上げバーを描画
+        y = [0]
+        self._ax.barh(y, [pos_pct], color=_COLOR_POSITIVE, label="ポジティブ")
+        self._ax.barh(y, [neu_pct], left=[pos_pct], color=_COLOR_NEUTRAL, label="中立")
+        self._ax.barh(
+            y, [neg_pct], left=[pos_pct + neu_pct], color=_COLOR_NEGATIVE, label="ネガティブ"
         )
 
-        # 未使用変数の警告抑制 (描画には barh の副作用を使う)
-        _ = bars_pos, bars_neu, bars_neg
+        # 各セグメントに割合ラベルを白字で表示(幅が狭い場合は省略)
+        segments = [
+            (pos_pct, 0.0, _COLOR_POSITIVE),
+            (neu_pct, pos_pct, _COLOR_NEUTRAL),
+            (neg_pct, pos_pct + neu_pct, _COLOR_NEGATIVE),
+        ]
+        for pct, left, _color in segments:
+            if pct / 100 >= _LABEL_MIN_PCT:
+                self._ax.text(
+                    left + pct / 2,
+                    0,
+                    f"{pct:.0f}%",
+                    ha="center",
+                    va="center",
+                    color="white",
+                    fontsize=10,
+                    fontweight="bold",
+                )
 
-        self._ax.set_yticks(list(y))
-        self._ax.set_yticklabels(names, fontsize=8)
-        self._ax.set_xlabel("コメント数", fontsize=8)
-        self._ax.set_title("ユーザー別ポジ/ネガ/中立", fontsize=9)
+        self._ax.set_xlim(0, 100)
+        self._ax.set_xlabel("割合 (%)", fontsize=8)
+        self._ax.set_yticks([])
+        n = snapshot.user_count
+        self._ax.set_title(
+            f"全ユーザー平均のポジネガ指標(1ユーザー=1票・{n}人)",
+            fontsize=9,
+        )
         self._ax.legend(fontsize=7, loc="lower right")
         self._fig.tight_layout()
         self.draw_idle()

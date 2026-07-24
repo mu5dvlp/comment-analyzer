@@ -30,7 +30,7 @@ from PySide6.QtWidgets import (
 from comment_analyzer.config.settings import SOURCE_DEMO, SOURCE_YOUTUBE, AppSettings
 from comment_analyzer.core.pipeline import AnalysisSession
 from comment_analyzer.domain.models import Sentiment, Snapshot
-from comment_analyzer.gui.charts import TimelineChart, UserRatioChart
+from comment_analyzer.gui.charts import SentimentIndexChart, TimelineChart
 from comment_analyzer.gui.settings_dialog import SettingsDialog
 from comment_analyzer.gui.wordcloud_view import WordCloudView
 from comment_analyzer.gui.worker import AnalysisWorker
@@ -146,9 +146,9 @@ class MainWindow(QWidget):
         # 右: タブウィジェット
         tabs = QTabWidget()
 
-        # タブ1: ユーザー別ポジ/ネガ
-        self._user_chart = UserRatioChart()
-        tabs.addTab(self._user_chart, "ユーザー別ポジネガ")
+        # タブ1: ポジネガ指標
+        self._sentiment_chart = SentimentIndexChart()
+        tabs.addTab(self._sentiment_chart, "ポジネガ指標")
 
         # タブ2: ワードクラウド
         self._wordcloud = WordCloudView()
@@ -251,7 +251,7 @@ class MainWindow(QWidget):
         # チャート: 2秒以上経過したら更新
         if elapsed_ms - self._chart_last_ms >= _CHART_THROTTLE_MS:
             self._chart_last_ms = elapsed_ms
-            self._user_chart.update_snapshot(snapshot)
+            self._sentiment_chart.update_snapshot(snapshot)
             self._timeline_chart.update_snapshot(snapshot)
 
         # ワードクラウド: 3秒以上経過したら更新

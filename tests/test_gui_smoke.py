@@ -31,7 +31,6 @@ from comment_analyzer.domain.models import (  # noqa: E402
     Sentiment,
     SentimentScore,
     Snapshot,
-    UserSentimentStats,
 )
 
 # ─── テスト用フィクスチャ ───────────────────────────────────────────────────
@@ -119,7 +118,7 @@ def test_import_worker():
 
 def test_import_charts():
     """charts モジュールがインポートできることを確認する。"""
-    from comment_analyzer.gui.charts import TimelineChart, UserRatioChart  # noqa: F401
+    from comment_analyzer.gui.charts import SentimentIndexChart, TimelineChart  # noqa: F401
 
 
 def test_import_wordcloud_view():
@@ -172,11 +171,11 @@ def test_main_window_stop_button_disabled(qapp):
     window.close()
 
 
-def test_user_ratio_chart_builds(qapp):
-    """UserRatioChart が構築できることを確認する。"""
-    from comment_analyzer.gui.charts import UserRatioChart
+def test_sentiment_index_chart_builds(qapp):
+    """SentimentIndexChart が構築できることを確認する。"""
+    from comment_analyzer.gui.charts import SentimentIndexChart
 
-    chart = UserRatioChart()
+    chart = SentimentIndexChart()
     assert chart is not None
 
 
@@ -208,12 +207,28 @@ def test_settings_dialog_builds(qapp):
 # ─── テスト: 空スナップショットでの更新 ──────────────────────────────────
 
 
-def test_user_ratio_chart_empty_snapshot(qapp):
-    """空の Snapshot を渡しても UserRatioChart がクラッシュしないことを確認する。"""
-    from comment_analyzer.gui.charts import UserRatioChart
+def test_sentiment_index_chart_empty_snapshot(qapp):
+    """空の Snapshot を渡しても SentimentIndexChart が待機表示になることを確認する。"""
+    from comment_analyzer.gui.charts import SentimentIndexChart
 
-    chart = UserRatioChart()
+    chart = SentimentIndexChart()
     snapshot = Snapshot()
+    chart.update_snapshot(snapshot)  # クラッシュしないこと・user_count==0 → 待機表示
+
+
+def test_sentiment_index_chart_with_data(qapp):
+    """sentiment_index 入りの Snapshot を渡して SentimentIndexChart が描画できることを確認する。"""
+    from comment_analyzer.gui.charts import SentimentIndexChart
+
+    chart = SentimentIndexChart()
+    snapshot = Snapshot(
+        total_comments=5,
+        positive=3,
+        negative=1,
+        neutral=1,
+        user_count=3,
+        sentiment_index=(0.6, 0.2, 0.2),
+    )
     chart.update_snapshot(snapshot)  # クラッシュしないこと
 
 
@@ -232,24 +247,6 @@ def test_wordcloud_view_empty_words(qapp):
 
     view = WordCloudView()
     view.update_words(())  # クラッシュしないこと
-
-
-def test_user_ratio_chart_with_data(qapp):
-    """データがある Snapshot を渡して UserRatioChart が描画できることを確認する。"""
-    from comment_analyzer.gui.charts import UserRatioChart
-
-    chart = UserRatioChart()
-    snapshot = Snapshot(
-        total_comments=3,
-        positive=2,
-        negative=1,
-        neutral=0,
-        top_users=(
-            UserSentimentStats(author_name="ユーザーA", positive=2, negative=0, neutral=0),
-            UserSentimentStats(author_name="ユーザーB", positive=0, negative=1, neutral=0),
-        ),
-    )
-    chart.update_snapshot(snapshot)  # クラッシュしないこと
 
 
 def test_timeline_chart_with_data(qapp):
