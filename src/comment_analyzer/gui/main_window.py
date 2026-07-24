@@ -33,6 +33,7 @@ from comment_analyzer.config.settings import SOURCE_DEMO, SOURCE_YOUTUBE, AppSet
 from comment_analyzer.core.pipeline import AnalysisSession
 from comment_analyzer.domain.models import Sentiment, Snapshot
 from comment_analyzer.gui.charts import SentimentIndexChart, TimelineChart
+from comment_analyzer.gui.dict_dialog import UserDictDialog
 from comment_analyzer.gui.settings_dialog import SettingsDialog
 from comment_analyzer.gui.word_nodes_view import WordNodesView
 from comment_analyzer.gui.worker import AnalysisWorker
@@ -105,6 +106,12 @@ class MainWindow(QMainWindow):
         settings_action.triggered.connect(self._on_settings)
         toolbar.addAction(settings_action)
         self._settings_action = settings_action
+
+        dict_action = QAction("📖 辞書", self)
+        dict_action.setToolTip("ユーザー辞書を編集する")
+        dict_action.triggered.connect(self._on_dict)
+        toolbar.addAction(dict_action)
+        self._dict_action = dict_action
 
         # ─── 中央ウィジェット ─────────────────────────────────────────────
         central = QWidget()
@@ -311,6 +318,11 @@ class MainWindow(QMainWindow):
             # 設定が更新・保存された後に UI に反映
             self._set_combo_by_code(self._settings.source_type)
             self._url_edit.setText(self._settings.stream_url)
+
+    def _on_dict(self) -> None:
+        """「辞書」アクション実行時の処理。ユーザー辞書エディタを開く。"""
+        dialog = UserDictDialog(parent=self)
+        dialog.exec()
 
     # ──────────────────────────────────────────────────────────────────────
     # ワーカーシグナル受信

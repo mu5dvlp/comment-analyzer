@@ -474,6 +474,72 @@ def test_worker_error_does_not_destroy_running_thread(qapp, monkeypatch):
     assert window._start_button.isEnabled()
 
 
+# ─── テスト: ユーザー辞書エディタ ────────────────────────────────────────
+
+
+def test_dict_dialog_load_existing_entries(qapp, tmp_path):
+    """既存エントリ入り tmpファイルから辞書ダイアログが正常にロードできることを確認する。"""
+    import json
+
+    from comment_analyzer.gui.dict_dialog import UserDictDialog
+
+    dict_file = tmp_path / "user_dict.json"
+    dict_file.write_text(json.dumps({"すごい": 0.8, "ひどい": -0.7}), encoding="utf-8")
+
+    dialog = UserDictDialog(path=dict_file)
+    # 単語順ソート後に2行ロードされるはず
+    assert dialog._table.rowCount() == 2
+    # 単語が含まれることを確認
+    words = {dialog._table.item(r, 0).text() for r in range(dialog._table.rowCount())}
+    assert words == {"すごい", "ひどい"}
+
+
+def test_dict_dialog_add_row_and_save(qapp, tmp_path):
+    """行追加 → OK でファイルに保存されることを確認する。"""
+    import json
+
+    from comment_analyzer.gui.dict_dialog import UserDictDialog
+
+    dict_file = tmp_path / "user_dict.json"
+
+    dialog = UserDictDialog(path=dict_file)
+    # 初期状態は空
+    assert dialog._table.rowCount() == 0
+
+    # 行を追加
+    dialog._add_row()
+    assert dialog._table.rowCount() == 1
+
+    # 単語を入力
+    dialog._table.item(0, 0).setText("最高")
+    spin = dialog._table.cellWidget(0, 1)
+    spin.setValue(0.9)
+
+    # OK を実行
+    dialog._on_accept()
+
+    # ファイルに保存されたことを確認
+    assert dict_file.exists()
+    saved = json.loads(dict_file.read_text(encoding="utf-8"))
+    assert "最高" in saved
+    assert abs(saved["最高"] - 0.9) < 1e-9
+
+
+def test_main_window_toolbar_has_dict_action(qapp):
+    """ツールバーに「辞書」アクションが存在することを確認する。"""
+    from PySide6.QtWidgets import QToolBar
+
+    from comment_analyzer.gui.main_window import MainWindow
+
+    settings = AppSettings()
+    window = MainWindow(settings=settings, build_session=_fake_build_session)
+    toolbars = window.findChildren(QToolBar)
+    assert toolbars, "ツールバーが見つからない"
+    action_texts = [a.text() for a in toolbars[0].actions()]
+    assert any("辞書" in t for t in action_texts), f"辞書アクションが見つからない: {action_texts}"
+    window.close()
+
+
 def test_start_youtube_without_api_key_prompts_settings(qapp, monkeypatch):
     """YouTube選択でAPIキー未設定なら、接続を試みず設定画面へ誘導すること。"""
     from comment_analyzer.gui import main_window as mw_mod

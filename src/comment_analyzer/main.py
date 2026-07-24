@@ -31,12 +31,13 @@ def main() -> None:
     # GUI は build_session の中身を知らない。
     # 具象実装(sources/nlp)はここだけでインポートする。
     def build_session(s: AppSettings):  # type: ignore[return]
+        from comment_analyzer.config.user_dict import load_user_dict
         from comment_analyzer.core.aggregator import CommentAggregator
         from comment_analyzer.core.pipeline import AnalysisSession
         from comment_analyzer.nlp.analyzer import DictionarySentimentAnalyzer
         from comment_analyzer.nlp.keywords import JanomeKeywordExtractor
 
-        analyzer = DictionarySentimentAnalyzer()
+        analyzer = DictionarySentimentAnalyzer(extra_scores=load_user_dict())
         extractor = JanomeKeywordExtractor()
         aggregator = CommentAggregator()
 
