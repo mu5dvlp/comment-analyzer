@@ -10,9 +10,18 @@
 YouTubeライブ配信に対応しています(他プラットフォームも追加できる設計です)。
 APIキーがなくても「デモ(お試し)」モードで動作を確認できます。
 
-## 動作環境
+## インストール
 
-- Windows / macOS / Linux
+### 配布バイナリを使う(推奨・Python不要)
+
+[Releases](../../releases) から お使いのOSのアーカイブをダウンロードして展開してください。
+
+- Windows: `CommentAnalyzer-windows.zip` → 展開したフォルダ内の `CommentAnalyzer.exe` を実行
+- macOS: `CommentAnalyzer-macos.zip` → `CommentAnalyzer.app` を実行
+- Linux: `CommentAnalyzer-linux.tar.gz` → `CommentAnalyzer/CommentAnalyzer` を実行
+
+### ソースから動かす(開発者向け)
+
 - Python 3.10 以上
 - [uv](https://docs.astral.sh/uv/)(セットアップに使用)
 
@@ -64,6 +73,18 @@ sources (YouTube/デモ) → core (パイプライン/集計) → gui (PySide6�
 make test    # テスト実行 (pytest)
 make lint    # Lintチェック (ruff)
 make format  # コード整形 (ruff)
+make build   # 配布用バイナリをビルド (PyInstaller、dist/ に出力)
+```
+
+### CI / リリース
+
+- push / Pull Request ごとに GitHub Actions で lint・format・テスト(Windows/macOS/Linux)を実行します
+- リリースは `pyproject.toml` の `version` を上げてから `vX.Y.Z` 形式のタグを push すると、
+  3OS分のバイナリが自動ビルドされ GitHub Release に添付されます
+
+```bash
+git tag v0.2.0
+git push origin v0.2.0
 ```
 
 ## ライセンス

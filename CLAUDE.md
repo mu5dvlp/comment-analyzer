@@ -11,8 +11,14 @@ make run          # GUI起動 (uv run comment-analyzer)
 make test         # uv run pytest
 make lint         # uv run ruff check + format --check
 make format       # uv run ruff format + check --fix
+make build        # PyInstallerで配布バイナリをビルド (dist/ に出力)
 uv run pytest tests/test_nlp_analyzer.py -q   # 単一ファイルのテスト
 ```
+
+## CI / リリース
+
+- `.github/workflows/ci.yml`: push/PRで lint・format・pytest(3OSマトリクス)。`uv sync --locked` を使うため **uv.lock を必ずコミットする**こと
+- `.github/workflows/release.yml`: `vX.Y.Z` タグのpushで、pyproject.toml の version と一致検証 → 3OSのPyInstallerバイナリをビルド → GitHub Release に添付。リリース時は先に pyproject.toml の version を上げる
 
 - パッケージ管理は **uv**(依存追加は `uv add`、pyproject.toml 直編集はしない)
 - 依存関係は必ず **.venv** を使用。Python は `.python-version`(3.12)に従う
