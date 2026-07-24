@@ -10,12 +10,7 @@ from collections import Counter, deque
 from collections.abc import Sequence
 from datetime import datetime, timezone
 
-from comment_analyzer.domain.models import (
-    AnalyzedComment,
-    Sentiment,
-    Snapshot,
-    UserSentimentStats,
-)
+from comment_analyzer.domain.models import AnalyzedComment, Sentiment, Snapshot
 
 
 class CommentAggregator:
@@ -26,8 +21,8 @@ class CommentAggregator:
         # この粒度のバケットを再集計して作るため、10の約数以外にしないこと。
         self._bucket_seconds = bucket_seconds
         self._sentiment_counts: Counter[Sentiment] = Counter()
-        # author_id -> (表示名, Counter[Sentiment])
-        self._users: dict[str, tuple[str, Counter[Sentiment]]] = {}
+        # author_id -> 感情別コメント数(sentiment_index の算出に使用)
+        self._users: dict[str, Counter[Sentiment]] = {}
         self._word_counts: Counter[str] = Counter()
         self._timeline: Counter[int] = Counter()  # バケット開始epoch秒 -> コメント数
         self._recent: deque[AnalyzedComment] = deque(maxlen=recent_limit)
@@ -41,8 +36,7 @@ class CommentAggregator:
         self._total += 1
         self._sentiment_counts[sentiment] += 1
 
-        name, counts = self._users.setdefault(comment.author_id, (comment.author_name, Counter()))
-        counts[sentiment] += 1
+        self._users.setdefault(comment.author_id, Counter())[sentiment] += 1
 
         self._word_counts.update(keywords)
 
@@ -51,26 +45,21 @@ class CommentAggregator:
 
         self._recent.appendleft(analyzed)
 
-    def snapshot(self, top_users: int = 15, top_words: int = 100) -> Snapshot:
+    def snapshot(self, top_words: int = 100) -> Snapshot:
         """現在の集計結果を不変スナップショットとして返す。"""
-        users = [
-            UserSentimentStats(
-                author_name=name,
-                positive=counts[Sentiment.POSITIVE],
-                negative=counts[Sentiment.NEGATIVE],
-                neutral=counts[Sentiment.NEUTRAL],
-            )
-            for name, counts in self._users.values()
-        ]
-        users.sort(key=lambda u: u.total, reverse=True)
-
         # ユーザーごとに (ポジ, 中立, ネガ) を合計1に正規化して平均 → 1ユーザー=1票の指標
         index = (0.0, 0.0, 0.0)
-        if users:
-            pos = sum(u.positive / u.total for u in users if u.total)
-            neu = sum(u.neutral / u.total for u in users if u.total)
-            neg = sum(u.negative / u.total for u in users if u.total)
-            index = (pos / len(users), neu / len(users), neg / len(users))
+        if self._users:
+            pos = neu = neg = 0.0
+            for counts in self._users.values():
+                total = sum(counts.values())
+                if not total:
+                    continue
+                pos += counts[Sentiment.POSITIVE] / total
+                neu += counts[Sentiment.NEUTRAL] / total
+                neg += counts[Sentiment.NEGATIVE] / total
+            n = len(self._users)
+            index = (pos / n, neu / n, neg / n)
 
         timeline = tuple(
             (datetime.fromtimestamp(epoch, tz=timezone.utc).astimezone(), count)
@@ -82,9 +71,8 @@ class CommentAggregator:
             positive=self._sentiment_counts[Sentiment.POSITIVE],
             negative=self._sentiment_counts[Sentiment.NEGATIVE],
             neutral=self._sentiment_counts[Sentiment.NEUTRAL],
-            user_count=len(users),
+            user_count=len(self._users),
             sentiment_index=index,
-            top_users=tuple(users[:top_users]),
             word_counts=tuple(self._word_counts.most_common(top_words)),
             timeline=timeline,
             recent=tuple(self._recent),

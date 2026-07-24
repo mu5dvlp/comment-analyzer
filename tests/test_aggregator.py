@@ -26,7 +26,6 @@ def make_analyzed(
 def test_empty_snapshot():
     snapshot = CommentAggregator().snapshot()
     assert snapshot.total_comments == 0
-    assert snapshot.top_users == ()
     assert snapshot.word_counts == ()
     assert snapshot.timeline == ()
 
@@ -40,11 +39,7 @@ def test_sentiment_and_user_counts():
     snapshot = agg.snapshot()
     assert snapshot.total_comments == 3
     assert (snapshot.positive, snapshot.negative, snapshot.neutral) == (1, 1, 1)
-
-    # コメント数の多い順に並ぶ
-    assert [u.author_name for u in snapshot.top_users] == ["A", "B"]
-    assert snapshot.top_users[0].positive == 1
-    assert snapshot.top_users[0].negative == 1
+    assert snapshot.user_count == 2
 
 
 def test_sentiment_index_normalizes_per_user():
