@@ -85,12 +85,16 @@ def test_word_counts_sorted_by_frequency():
 def test_timeline_buckets():
     agg = CommentAggregator(bucket_seconds=10)
     base = datetime(2026, 7, 25, 12, 0, 0, tzinfo=timezone.utc)
-    agg.add(make_analyzed(at=base))
-    agg.add(make_analyzed(at=base.replace(second=5)))
-    agg.add(make_analyzed(at=base.replace(second=15)))
+    agg.add(make_analyzed(at=base, sentiment=Sentiment.POSITIVE))
+    agg.add(make_analyzed(at=base.replace(second=5), sentiment=Sentiment.NEGATIVE))
+    agg.add(make_analyzed(at=base.replace(second=15), sentiment=Sentiment.NEUTRAL))
 
     snapshot = agg.snapshot()
-    assert [count for _, count in snapshot.timeline] == [2, 1]
+    assert [b.total for b in snapshot.timeline] == [2, 1]
+    # 感情別のカウントがバケットに保持される
+    first, second = snapshot.timeline
+    assert (first.positive, first.neutral, first.negative) == (1, 0, 1)
+    assert (second.positive, second.neutral, second.negative) == (0, 1, 0)
 
 
 def test_recent_limit_and_order():

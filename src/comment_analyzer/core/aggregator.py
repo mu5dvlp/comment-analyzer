@@ -10,7 +10,12 @@ from collections import Counter, deque
 from collections.abc import Sequence
 from datetime import datetime, timezone
 
-from comment_analyzer.domain.models import AnalyzedComment, Sentiment, Snapshot
+from comment_analyzer.domain.models import (
+    AnalyzedComment,
+    Sentiment,
+    Snapshot,
+    TimelineBucket,
+)
 
 
 class CommentAggregator:
@@ -24,7 +29,8 @@ class CommentAggregator:
         # author_id -> 感情別コメント数(sentiment_index の算出に使用)
         self._users: dict[str, Counter[Sentiment]] = {}
         self._word_counts: Counter[str] = Counter()
-        self._timeline: Counter[int] = Counter()  # バケット開始epoch秒 -> コメント数
+        # バケット開始epoch秒 -> 感情別コメント数
+        self._timeline: dict[int, Counter[Sentiment]] = {}
         self._recent: deque[AnalyzedComment] = deque(maxlen=recent_limit)
         self._total = 0
 
@@ -41,7 +47,7 @@ class CommentAggregator:
         self._word_counts.update(keywords)
 
         bucket = int(comment.published_at.timestamp()) // self._bucket_seconds
-        self._timeline[bucket * self._bucket_seconds] += 1
+        self._timeline.setdefault(bucket * self._bucket_seconds, Counter())[sentiment] += 1
 
         self._recent.appendleft(analyzed)
 
@@ -62,8 +68,13 @@ class CommentAggregator:
             index = (pos / n, neu / n, neg / n)
 
         timeline = tuple(
-            (datetime.fromtimestamp(epoch, tz=timezone.utc).astimezone(), count)
-            for epoch, count in sorted(self._timeline.items())
+            TimelineBucket(
+                start=datetime.fromtimestamp(epoch, tz=timezone.utc).astimezone(),
+                positive=counts[Sentiment.POSITIVE],
+                neutral=counts[Sentiment.NEUTRAL],
+                negative=counts[Sentiment.NEGATIVE],
+            )
+            for epoch, counts in sorted(self._timeline.items())
         )
 
         return Snapshot(

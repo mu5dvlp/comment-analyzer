@@ -27,6 +27,7 @@ from comment_analyzer.domain.models import (
     Sentiment,
     SentimentScore,
     Snapshot,
+    TimelineBucket,
 )
 
 # ─── テスト用フィクスチャ ───────────────────────────────────────────────────
@@ -289,7 +290,10 @@ def test_timeline_chart_with_data(qapp):
     now = datetime.now(tz=timezone.utc)
     snapshot = Snapshot(
         total_comments=5,
-        timeline=((now, 3), (now, 2)),
+        timeline=(
+            TimelineBucket(start=now, positive=2, neutral=1),
+            TimelineBucket(start=now, positive=1, negative=1),
+        ),
     )
     chart.update_snapshot(snapshot)  # クラッシュしないこと
 
@@ -310,20 +314,19 @@ def test_rebucket_timeline_merges_buckets():
     """10秒バケットを60秒単位に合算できることを確認する。"""
     from comment_analyzer.gui.charts import rebucket_timeline
 
-    base = datetime(2024, 1, 1, 12, 0, 0, tzinfo=timezone.utc)
     timeline = (
-        (datetime(2024, 1, 1, 12, 0, 0, tzinfo=timezone.utc), 3),
-        (datetime(2024, 1, 1, 12, 0, 10, tzinfo=timezone.utc), 2),
-        (datetime(2024, 1, 1, 12, 0, 20, tzinfo=timezone.utc), 1),
-        (datetime(2024, 1, 1, 12, 1, 0, tzinfo=timezone.utc), 5),
+        TimelineBucket(datetime(2024, 1, 1, 12, 0, 0, tzinfo=timezone.utc), positive=3),
+        TimelineBucket(datetime(2024, 1, 1, 12, 0, 10, tzinfo=timezone.utc), neutral=2),
+        TimelineBucket(datetime(2024, 1, 1, 12, 0, 20, tzinfo=timezone.utc), negative=1),
+        TimelineBucket(datetime(2024, 1, 1, 12, 1, 0, tzinfo=timezone.utc), positive=5),
     )
     now = datetime(2024, 1, 1, 12, 5, 0, tzinfo=timezone.utc)
     result = rebucket_timeline(timeline, 60, None, now)
-    # 最初の3バケットが60秒バケットに合算される
+    # 最初の3バケットが60秒バケットに感情別を保ったまま合算される
     assert len(result) == 2
-    assert result[0][1] == 6  # 3+2+1
-    assert result[1][1] == 5
-    _ = base  # 未使用変数の警告抑制
+    assert result[0].total == 6  # 3+2+1
+    assert (result[0].positive, result[0].neutral, result[0].negative) == (3, 2, 1)
+    assert result[1].total == 5
 
 
 def test_rebucket_timeline_range_filter():
@@ -332,13 +335,14 @@ def test_rebucket_timeline_range_filter():
 
     now = datetime(2024, 1, 1, 12, 5, 0, tzinfo=timezone.utc)
     timeline = (
-        (datetime(2024, 1, 1, 11, 49, 0, tzinfo=timezone.utc), 10),  # 16分以上前(除外対象)
-        (datetime(2024, 1, 1, 12, 0, 0, tzinfo=timezone.utc), 5),  # 直近
-        (datetime(2024, 1, 1, 12, 4, 50, tzinfo=timezone.utc), 2),  # 直近
+        # 16分以上前(除外対象)
+        TimelineBucket(datetime(2024, 1, 1, 11, 49, 0, tzinfo=timezone.utc), positive=10),
+        TimelineBucket(datetime(2024, 1, 1, 12, 0, 0, tzinfo=timezone.utc), positive=5),
+        TimelineBucket(datetime(2024, 1, 1, 12, 4, 50, tzinfo=timezone.utc), neutral=2),
     )
     result = rebucket_timeline(timeline, 60, 900, now)  # 直近15分
     # 11:49 のバケットは除外される(cutoff = 11:50:00 未満は除外)
-    assert not any(c == 10 for _, c in result)
+    assert not any(b.total == 10 for b in result)
     assert len(result) >= 1
 
 

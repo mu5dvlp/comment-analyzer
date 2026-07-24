@@ -12,7 +12,7 @@ from datetime import datetime
 import matplotlib.pyplot as plt
 from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg
 
-from comment_analyzer.domain.models import Snapshot
+from comment_analyzer.domain.models import Snapshot, TimelineBucket
 
 # 感情別カラー
 _COLOR_POSITIVE = "#4caf50"
@@ -113,20 +113,20 @@ class SentimentIndexChart(FigureCanvasQTAgg):
 
 
 def rebucket_timeline(
-    timeline: tuple[tuple[datetime, int], ...],
+    timeline: tuple[TimelineBucket, ...],
     bucket_seconds: int,
     range_seconds: int | None,
     now: datetime,
-) -> tuple[tuple[datetime, int], ...]:
+) -> tuple[TimelineBucket, ...]:
     """タイムラインを再集計する純関数。
 
-    Snapshot.timeline(10秒バケット)を bucket_seconds 単位に合算し、
-    range_seconds が None でなければ now - range_seconds より古いバケットを除外する。
+    Snapshot.timeline(10秒バケット)を感情別カウントを保ったまま bucket_seconds 単位に
+    合算し、range_seconds が None でなければ now - range_seconds より古いバケットを除外する。
 
     Parameters
     ----------
     timeline:
-        (バケット開始時刻, コメント数) のタプル列(10秒バケット)。
+        感情別コメント数のバケット列(10秒バケット)。
     bucket_seconds:
         再集計する粒度(10 / 60 / 600 秒)。
     range_seconds:
@@ -140,19 +140,26 @@ def rebucket_timeline(
     # 範囲フィルタ
     if range_seconds is not None:
         cutoff = now.timestamp() - range_seconds
-        timeline = tuple((t, c) for t, c in timeline if t.timestamp() >= cutoff)
+        timeline = tuple(b for b in timeline if b.start.timestamp() >= cutoff)
 
     if not timeline:
         return ()
 
-    # bucket_seconds 単位に合算
-    merged: dict[int, int] = {}
-    for t, c in timeline:
-        key = int(t.timestamp()) // bucket_seconds * bucket_seconds
-        merged[key] = merged.get(key, 0) + c
+    # bucket_seconds 単位に感情別で合算
+    merged: dict[int, list[int]] = {}
+    for b in timeline:
+        key = int(b.start.timestamp()) // bucket_seconds * bucket_seconds
+        acc = merged.setdefault(key, [0, 0, 0])
+        acc[0] += b.positive
+        acc[1] += b.neutral
+        acc[2] += b.negative
 
+    tz = timeline[0].start.tzinfo
     return tuple(
-        (datetime.fromtimestamp(k, tz=timeline[0][0].tzinfo), v) for k, v in sorted(merged.items())
+        TimelineBucket(
+            start=datetime.fromtimestamp(key, tz=tz), positive=pos, neutral=neu, negative=neg
+        )
+        for key, (pos, neu, neg) in sorted(merged.items())
     )
 
 
@@ -173,7 +180,7 @@ class TimelineChart(FigureCanvasQTAgg):
         # 表示範囲(秒): 初期値 直近15分
         self._range_seconds: int | None = 900
         # キャッシュ済みの生タイムライン
-        self._cached_timeline: tuple[tuple[datetime, int], ...] = ()
+        self._cached_timeline: tuple[TimelineBucket, ...] = ()
         self._show_waiting()
 
     def _show_waiting(self) -> None:
@@ -216,8 +223,8 @@ class TimelineChart(FigureCanvasQTAgg):
 
         self._ax.clear()
 
-        times: list[datetime] = [t for t, _ in timeline]
-        counts: list[int] = [c for _, c in timeline]
+        times: list[datetime] = [b.start for b in timeline]
+        counts: list[int] = [b.total for b in timeline]
 
         # x 軸ラベルのフォーマット: 10分バケットは HH:MM、それ以外は HH:MM:SS
         fmt = "%H:%M" if self._bucket_seconds >= 600 else "%H:%M:%S"
