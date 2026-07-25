@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 
-from comment_analyzer.domain.models import Comment, SentimentScore
+from comment_analyzer.domain.models import Comment, SentimentScore, Token
 
 
 class CommentSourceError(Exception):
@@ -58,3 +58,11 @@ class KeywordExtractor(ABC):
 
         ストップワードや記号は除外した状態で返す。
         """
+
+
+class Tokenizer(ABC):
+    """形態素解析の抽象。テキストをトークン列に分解する。"""
+
+    @abstractmethod
+    def tokenize(self, text: str) -> list[Token]:
+        """テキストを形態素解析し、Token のリストを返す。"""

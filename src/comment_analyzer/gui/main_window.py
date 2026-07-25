@@ -42,8 +42,10 @@ from comment_analyzer.config.settings import (
     AppSettings,
 )
 from comment_analyzer.core.pipeline import AnalysisSession
+from comment_analyzer.domain.interfaces import Tokenizer
 from comment_analyzer.domain.models import Sentiment, Snapshot
 from comment_analyzer.gui.about_dialog import AboutDialog
+from comment_analyzer.gui.analysis_view import AnalysisDetailView
 from comment_analyzer.gui.charts import SentimentIndexChart, TimelineChart
 from comment_analyzer.gui.dict_dialog import UserDictDialog
 from comment_analyzer.gui.exclude_dialog import ExcludeWordsDialog
@@ -129,16 +131,20 @@ class MainWindow(QMainWindow):
     build_session:
         AppSettings を受け取り AnalysisSession を返すファクトリ関数。
         具象実装(sources/nlp)への依存はここに集約される。
+    tokenizer:
+        形態素解析タブで使うトークナイザ。None のとき形態素解析タブのトークン表は空。
     """
 
     def __init__(
         self,
         settings: AppSettings,
         build_session: Callable[[AppSettings], AnalysisSession],
+        tokenizer: Tokenizer | None = None,
     ) -> None:
         super().__init__()
         self._settings = settings
         self._build_session = build_session
+        self._tokenizer = tokenizer
         self._worker: AnalysisWorker | None = None
         self._last_snapshot: Snapshot = Snapshot()
         self._exclude_words: frozenset[str] = frozenset(load_exclude_words())
@@ -380,9 +386,16 @@ class MainWindow(QMainWindow):
         timeline_layout.addWidget(self._timeline_chart, 1)
         tabs.addTab(timeline_tab, "コメント量推移")
 
+        # タブ4: 形態素解析
+        self._analysis_view = AnalysisDetailView(tokenizer=self._tokenizer)
+        tabs.addTab(self._analysis_view, "形態素解析")
+
         splitter.addWidget(tabs)
         splitter.setSizes([400, 800])
         root.addWidget(splitter, 1)
+
+        # フィード選択変更シグナルを接続
+        self._feed.currentItemChanged.connect(self._on_feed_selection_changed)
 
         # ─── ステータスバー ───────────────────────────────────────────────
         # QMainWindow は statusBar() を内蔵しているので、それを使う
@@ -624,6 +637,7 @@ class MainWindow(QMainWindow):
         # 古い順に先頭へ挿入し、最新のコメントが最上段に来るようにする
         for ac in reversed(to_add):
             item = QListWidgetItem(f"{ac.comment.author_name}: {ac.comment.text}")
+            item.setData(Qt.ItemDataRole.UserRole, ac)
             sentiment = ac.score.sentiment
             if sentiment == Sentiment.POSITIVE:
                 item.setBackground(_COLOR_POSITIVE)
@@ -645,6 +659,11 @@ class MainWindow(QMainWindow):
             f"ネガ: {snapshot.negative} | "
             f"中立: {snapshot.neutral}"
         )
+
+    def _on_feed_selection_changed(self, current, previous) -> None:
+        """フィードの選択コメントが変わったら形態素解析タブを更新する。"""
+        ac = current.data(Qt.ItemDataRole.UserRole) if current is not None else None
+        self._analysis_view.show_analyzed(ac)
 
     # ──────────────────────────────────────────────────────────────────────
     # ウィンドウイベント

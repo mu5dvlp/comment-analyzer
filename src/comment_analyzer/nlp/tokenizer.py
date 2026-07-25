@@ -4,10 +4,11 @@ from __future__ import annotations
 
 from janome.tokenizer import Tokenizer as JanomeInternalTokenizer
 
+from comment_analyzer.domain.interfaces import Tokenizer
 from comment_analyzer.domain.models import Token
 
 
-class JanomeTokenizer:
+class JanomeTokenizer(Tokenizer):
     """janome.tokenizer.Tokenizer をラップし、Tokenドメインモデルのリストを返すクラス。
 
     インスタンス生成時に内部トークナイザーを1回だけ初期化し、使い回す。

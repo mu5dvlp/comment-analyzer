@@ -72,9 +72,11 @@ def main() -> None:
         )
 
     # ─── メインウィンドウ ──────────────────────────────────────────────────
+    # 具象実装(nlp)はここだけでインポートする
     from comment_analyzer.gui.main_window import MainWindow
+    from comment_analyzer.nlp.tokenizer import JanomeTokenizer
 
-    window = MainWindow(settings=settings, build_session=build_session)
+    window = MainWindow(settings=settings, build_session=build_session, tokenizer=JanomeTokenizer())
     window.show()
 
     sys.exit(app.exec())

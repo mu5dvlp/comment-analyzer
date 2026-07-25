@@ -21,6 +21,7 @@ from comment_analyzer.domain.interfaces import (
     CommentSourceError,
     KeywordExtractor,
     SentimentAnalyzer,
+    Tokenizer,
 )
 from comment_analyzer.domain.models import (
     AnalyzedComment,
@@ -29,6 +30,7 @@ from comment_analyzer.domain.models import (
     SentimentScore,
     Snapshot,
     TimelineBucket,
+    Token,
 )
 
 # ─── テスト用フィクスチャ ───────────────────────────────────────────────────
@@ -104,6 +106,13 @@ def _make_fake_session() -> AnalysisSession:
 
 def _fake_build_session(settings: AppSettings) -> AnalysisSession:
     return _make_fake_session()
+
+
+class FakeTokenizer(Tokenizer):
+    """テスト用の偽トークナイザ。スペース区切りでトークンに分割する。"""
+
+    def tokenize(self, text: str) -> list[Token]:
+        return [Token(surface=w, base_form=w, part_of_speech="名詞") for w in text.split()]
 
 
 # ─── テスト: モジュール import ─────────────────────────────────────────────
@@ -1175,3 +1184,118 @@ def test_copy_table_button_copies_all_when_no_selection(qapp):
 
     assert qapp.clipboard().text() == "草\t10\n配信\t3"
     window.close()
+
+
+# ─── テスト: AnalysisDetailView ──────────────────────────────────────────
+
+
+def test_analysis_view_show_none_displays_placeholder(qapp):
+    """show_analyzed(None) で未選択メッセージを表示しテーブルが0行になることを確認する。"""
+    from comment_analyzer.gui.analysis_view import AnalysisDetailView
+
+    view = AnalysisDetailView(tokenizer=FakeTokenizer())
+    view.show_analyzed(None)
+
+    assert "選択" in view._comment_label.text()
+    assert view._token_table.rowCount() == 0
+
+
+def test_analysis_view_show_analyzed_updates_labels_and_table(qapp):
+    """show_analyzed(ac) でラベル更新・テーブル行数一致・ヒット語ハイライトを確認する。"""
+    from PySide6.QtGui import QColor
+
+    from comment_analyzer.gui.analysis_view import AnalysisDetailView
+
+    ac = AnalyzedComment(
+        comment=Comment(
+            id="test1",
+            author_id="u1",
+            author_name="テストユーザー",
+            text="最高 好き",
+            published_at=datetime.now(tz=timezone.utc),
+        ),
+        score=SentimentScore(
+            sentiment=Sentiment.POSITIVE,
+            score=1.20,
+            matched_words=("最高",),
+        ),
+    )
+
+    view = AnalysisDetailView(tokenizer=FakeTokenizer())
+    view.show_analyzed(ac)
+
+    # コメントラベルに本文が含まれる
+    assert "最高 好き" in view._comment_label.text()
+    assert "テストユーザー" in view._comment_label.text()
+
+    # 結果ラベルに「ポジティブ」が含まれる
+    assert "ポジティブ" in view._result_label.text()
+
+    # トークン数は「最高」「好き」の2語
+    assert view._token_table.rowCount() == 2
+
+    # 「最高」の行が黄色ハイライトになっている(FakeTokenizer は surface=base_form)
+    hit_row = None
+    for row in range(view._token_table.rowCount()):
+        if view._token_table.item(row, 0).text() == "最高":
+            hit_row = row
+            break
+    assert hit_row is not None, "「最高」のトークン行が見つからない"
+    bg = view._token_table.item(hit_row, 0).background().color()
+    assert bg == QColor("#fff9c4"), f"ハイライト色が期待値と異なる: {bg.name()}"
+
+
+def test_analysis_view_tokenizer_none_no_crash(qapp):
+    """tokenizer=None でも show_analyzed(ac) がクラッシュせずテーブルが0行になることを確認する。"""
+    from comment_analyzer.gui.analysis_view import AnalysisDetailView
+
+    ac = _make_analyzed("t1", "テスト")
+    view = AnalysisDetailView(tokenizer=None)
+    view.show_analyzed(ac)  # クラッシュしないこと
+
+    assert view._token_table.rowCount() == 0
+
+
+def test_main_window_feed_item_stores_analyzed_comment(qapp):
+    """_update_feed 後にフィード先頭アイテムが AnalyzedComment を保持することを確認する。"""
+    from PySide6.QtCore import Qt
+
+    from comment_analyzer.gui.main_window import MainWindow
+
+    window = MainWindow(settings=AppSettings(), build_session=_fake_build_session)
+    ac = _make_analyzed("x1", "テストコメント")
+    snapshot = Snapshot(recent=(ac,))
+    window._update_feed(snapshot)
+
+    item = window._feed.item(0)
+    assert item is not None
+    stored = item.data(Qt.ItemDataRole.UserRole)
+    assert isinstance(stored, AnalyzedComment)
+    assert stored.comment.id == "x1"
+    window.close()
+
+
+def test_main_window_feed_selection_updates_analysis_view(qapp):
+    """setCurrentRow(0) で _analysis_view のコメントラベルが更新されることを確認する。"""
+    from comment_analyzer.gui.main_window import MainWindow
+
+    window = MainWindow(
+        settings=AppSettings(),
+        build_session=_fake_build_session,
+        tokenizer=FakeTokenizer(),
+    )
+    ac = _make_analyzed("x2", "選択テスト")
+    snapshot = Snapshot(recent=(ac,))
+    window._update_feed(snapshot)
+
+    window._feed.setCurrentRow(0)
+
+    assert "選択テスト" in window._analysis_view._comment_label.text()
+    window.close()
+
+
+def test_janome_tokenizer_is_subclass_of_tokenizer():
+    """JanomeTokenizer が Tokenizer のサブクラスであることを確認する(インスタンス化なし)。"""
+    from comment_analyzer.nlp.tokenizer import JanomeTokenizer
+
+    assert issubclass(JanomeTokenizer, Tokenizer)

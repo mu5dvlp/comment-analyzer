@@ -32,7 +32,7 @@ MainWindow  →  フィード / SentimentIndexChart / WordNodesView / TimelineCh
 
 ### domain/ — 契約(他層に依存しない)
 - `models.py`: `Comment` / `SentimentScore` / `AnalyzedComment` / `Token` / `UserSentimentStats` / `Snapshot`。全てfrozen
-- `interfaces.py`: `CommentSource` / `SentimentAnalyzer` / `KeywordExtractor` の抽象と `CommentSourceError`。エラーmessageはGUIに直接表示されるため日本語必須
+- `interfaces.py`: `CommentSource` / `SentimentAnalyzer` / `KeywordExtractor` / `Tokenizer` の抽象と `CommentSourceError`。エラーmessageはGUIに直接表示されるため日本語必須
 
 ### core/ — 純粋ロジック
 - `aggregator.py`: 集計本体。時系列は `bucket_seconds`(既定10秒)単位のバケット、直近コメントは `recent_limit`(既定200件)のdeque
@@ -72,7 +72,7 @@ MainWindow  →  フィード / SentimentIndexChart / WordNodesView / TimelineCh
 ### gui/
 - `worker.py`: AnalysisWorker。`snapshot_ready(Snapshot)` / `error(str)` シグナル
 - `main_window.py`: QMainWindow。ツールバー(⚙設定/📖辞書/ℹ️情報) + 上部バー(取得元/URL/開始停止) +
-  左フィード + 右3タブ(ポジネガ指標/頻出ワード/コメント量推移) + ステータスバー。
+  左フィード + 右4タブ(ポジネガ指標/頻出ワード/コメント量推移/形態素解析) + ステータスバー。
   フィードの新着判定は表示済みの最新コメントID(`_feed_last_id`)で行う
   (テキスト比較だと同文コメントの取りこぼし・重複が起きる)
 - `charts.py`: matplotlib埋め込み
@@ -97,6 +97,10 @@ MainWindow  →  フィード / SentimentIndexChart / WordNodesView / TimelineCh
   各タブのコンテンツ内に置く。設定ダイアログはAPIキー等の接続設定のみ
 - 日本語表示は main.py の `configure_matplotlib_japanese_font()`(utils/fonts.py)に依存
 - `settings_dialog.py`: APIキー(パスワード表示)・デフォルトURL・取得元の編集
+- `analysis_view.py`: `AnalysisDetailView`(形態素解析タブ)。フィードで選択したコメントの
+  判定内訳(極性・スコア・根拠語)とトークン表(表層形/基本形/品詞)を表示。辞書ヒット語の行は
+  黄背景でハイライト。トークナイザは `domain.interfaces.Tokenizer` 経由で main.py から注入
+  (フィード各行は UserRole に AnalyzedComment を保持し、選択変更で即更新)
 - `dict_dialog.py`: ユーザー辞書エディタ(単語+スコアのテーブル編集、ツールバー「📖 辞書」から起動)
 - `exclude_dialog.py`: 頻出ワード除外リストエディタ(頻出ワードタブの「🚫 除外リスト...」から起動。OK で保存し即時再描画)
 - 両エディタとも保存形式と同じJSONでエクスポート/インポート可。インポートは「上書き」と
