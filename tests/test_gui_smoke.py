@@ -23,6 +23,7 @@ from comment_analyzer.domain.interfaces import (
     SentimentAnalyzer,
 )
 from comment_analyzer.domain.models import (
+    AnalyzedComment,
     Comment,
     Sentiment,
     SentimentScore,
@@ -822,3 +823,72 @@ def test_start_youtube_without_api_key_prompts_settings(qapp, monkeypatch):
     assert questions, "誘導ダイアログが表示されること"
     assert window._worker is None
     assert window._start_button.isEnabled()
+
+
+# ─── テスト: コメントフィードの更新 ──────────────────────────────────────
+
+
+def _make_analyzed(comment_id: str, text: str, author: str = "ユーザー") -> AnalyzedComment:
+    """フィードテスト用の AnalyzedComment を生成する。"""
+    return AnalyzedComment(
+        comment=Comment(
+            id=comment_id,
+            text=text,
+            published_at=datetime.now(tz=timezone.utc),
+            author_id="u1",
+            author_name=author,
+        ),
+        score=SentimentScore(sentiment=Sentiment.NEUTRAL, score=0.0),
+    )
+
+
+def test_feed_batch_newest_on_top(qapp):
+    """複数コメントのバッチで最新コメントが最上段に表示されることを確認する。"""
+    from comment_analyzer.gui.main_window import MainWindow
+
+    window = MainWindow(settings=AppSettings(), build_session=_fake_build_session)
+    snapshot = Snapshot(recent=(_make_analyzed("2", "新しい"), _make_analyzed("1", "古い")))
+    window._update_feed(snapshot)
+
+    assert window._feed.count() == 2
+    assert window._feed.item(0).text().endswith("新しい")
+    assert window._feed.item(1).text().endswith("古い")
+    window.close()
+
+
+def test_feed_no_duplicates_across_snapshots(qapp):
+    """連続スナップショットで表示済みコメントが重複しないことを確認する。"""
+    from comment_analyzer.gui.main_window import MainWindow
+
+    window = MainWindow(settings=AppSettings(), build_session=_fake_build_session)
+    s1 = Snapshot(recent=(_make_analyzed("2", "い"), _make_analyzed("1", "あ")))
+    window._update_feed(s1)
+    s2 = Snapshot(
+        recent=(
+            _make_analyzed("4", "え"),
+            _make_analyzed("3", "う"),
+            _make_analyzed("2", "い"),
+            _make_analyzed("1", "あ"),
+        )
+    )
+    window._update_feed(s2)
+
+    texts = [window._feed.item(i).text() for i in range(window._feed.count())]
+    assert [t.split(": ")[1] for t in texts] == ["え", "う", "い", "あ"], "新しい順・重複なし"
+
+    # 同じスナップショットを再適用しても増えない
+    window._update_feed(s2)
+    assert window._feed.count() == 4
+    window.close()
+
+
+def test_feed_same_text_comments_all_shown(qapp):
+    """同一テキストのコメントでも ID が違えばすべて表示されることを確認する。"""
+    from comment_analyzer.gui.main_window import MainWindow
+
+    window = MainWindow(settings=AppSettings(), build_session=_fake_build_session)
+    window._update_feed(Snapshot(recent=(_make_analyzed("1", "w"),)))
+    window._update_feed(Snapshot(recent=(_make_analyzed("2", "w"), _make_analyzed("1", "w"))))
+
+    assert window._feed.count() == 2
+    window.close()

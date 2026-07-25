@@ -103,6 +103,8 @@ class MainWindow(QMainWindow):
         self._worker: AnalysisWorker | None = None
         self._last_snapshot: Snapshot = Snapshot()
         self._exclude_words: frozenset[str] = frozenset(load_exclude_words())
+        # フィードに表示済みの最新コメント ID(新着判定用)
+        self._feed_last_id: str | None = None
 
         # チャートスロットル用タイマー
         self._chart_timer = QElapsedTimer()
@@ -496,25 +498,28 @@ class MainWindow(QMainWindow):
     # ──────────────────────────────────────────────────────────────────────
 
     def _update_feed(self, snapshot: Snapshot) -> None:
-        """コメントフィードを最新スナップショットで更新する。"""
-        current_count = self._feed.count()
-        new_comments = snapshot.recent
+        """コメントフィードを最新スナップショットで更新する。
 
-        # フィードに未表示のコメントを先頭に挿入する
-        # snapshot.recent は新しい順のため、インデックス 0 から始まる
-        # 現在の先頭アイテムのテキストと比較してどこまでが新規かを判断する
-        existing_top = self._feed.item(0).text() if current_count > 0 else None
-
-        to_add: list = []
-        for ac in new_comments:
-            text = f"{ac.comment.author_name}: {ac.comment.text}"
-            if text == existing_top:
+        snapshot.recent(新しい順)を、表示済みの最新コメント ID に当たるまで
+        走査して新規分だけを取り出す。テキスト比較だと同文のコメント
+        (「w」など)を取りこぼすため、ID で判定する。
+        """
+        to_add = []
+        for ac in snapshot.recent:
+            if ac.comment.id == self._feed_last_id:
                 break
-            to_add.append((text, ac.score.sentiment))
+            to_add.append(ac)
 
-        # 新着を先頭に追加(新しい順に挿入)
-        for text, sentiment in to_add:
-            item = QListWidgetItem(text)
+        if not to_add:
+            return
+
+        # to_add は新しい順。先頭が今回の最新コメント
+        self._feed_last_id = to_add[0].comment.id
+
+        # 古い順に先頭へ挿入し、最新のコメントが最上段に来るようにする
+        for ac in reversed(to_add):
+            item = QListWidgetItem(f"{ac.comment.author_name}: {ac.comment.text}")
+            sentiment = ac.score.sentiment
             if sentiment == Sentiment.POSITIVE:
                 item.setBackground(_COLOR_POSITIVE)
             elif sentiment == Sentiment.NEGATIVE:
