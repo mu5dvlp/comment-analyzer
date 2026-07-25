@@ -892,3 +892,45 @@ def test_feed_same_text_comments_all_shown(qapp):
 
     assert window._feed.count() == 2
     window.close()
+
+
+# ─── テスト: AboutDialog ─────────────────────────────────────────────────
+
+
+def test_about_dialog_builds(qapp):
+    """AboutDialog が構築でき、_version_label に __version__ が含まれることを確認する。"""
+    from comment_analyzer import __version__
+    from comment_analyzer.gui.about_dialog import AboutDialog
+
+    dialog = AboutDialog()
+    assert dialog is not None
+    assert hasattr(dialog, "_version_label"), "_version_label 属性が存在しない"
+    assert __version__ in dialog._version_label.text(), (
+        f"_version_label に __version__ が含まれない: {dialog._version_label.text()!r}"
+    )
+
+
+def test_main_window_toolbar_has_about_action(qapp):
+    """ツールバーに「情報」アクションが存在することを確認する。"""
+    from PySide6.QtWidgets import QToolBar
+
+    from comment_analyzer.gui.main_window import MainWindow
+
+    settings = AppSettings()
+    window = MainWindow(settings=settings, build_session=_fake_build_session)
+    toolbars = window.findChildren(QToolBar)
+    assert toolbars, "ツールバーが見つからない"
+    action_texts = [a.text() for a in toolbars[0].actions()]
+    assert any("情報" in t for t in action_texts), f"情報アクションが見つからない: {action_texts}"
+    window.close()
+
+
+def test_main_window_has_about_action_attribute(qapp):
+    """MainWindow に _about_action 属性が存在することを確認する。"""
+    from comment_analyzer.gui.main_window import MainWindow
+
+    settings = AppSettings()
+    window = MainWindow(settings=settings, build_session=_fake_build_session)
+    assert hasattr(window, "_about_action"), "_about_action 属性が存在しない"
+    assert window._about_action is not None
+    window.close()

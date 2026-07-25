@@ -39,6 +39,7 @@ from comment_analyzer.config.settings import (
 )
 from comment_analyzer.core.pipeline import AnalysisSession
 from comment_analyzer.domain.models import Sentiment, Snapshot
+from comment_analyzer.gui.about_dialog import AboutDialog
 from comment_analyzer.gui.charts import SentimentIndexChart, TimelineChart
 from comment_analyzer.gui.dict_dialog import UserDictDialog
 from comment_analyzer.gui.exclude_dialog import ExcludeWordsDialog
@@ -141,6 +142,12 @@ class MainWindow(QMainWindow):
         dict_action.triggered.connect(self._on_dict)
         toolbar.addAction(dict_action)
         self._dict_action = dict_action
+
+        about_action = QAction("ℹ️ 情報", self)
+        about_action.setToolTip("バージョンやライセンスの情報を表示する")
+        about_action.triggered.connect(self._on_about)
+        toolbar.addAction(about_action)
+        self._about_action = about_action
 
         # ─── 中央ウィジェット ─────────────────────────────────────────────
         central = QWidget()
@@ -420,6 +427,10 @@ class MainWindow(QMainWindow):
         """「辞書」アクション実行時の処理。ユーザー辞書エディタを開く。"""
         dialog = UserDictDialog(parent=self)
         dialog.exec()
+
+    def _on_about(self) -> None:
+        """「情報」アクション実行時の処理。About ダイアログを開く。"""
+        AboutDialog(parent=self).exec()
 
     def _on_exclude_words(self) -> None:
         """「除外リスト...」ボタン押下時の処理。除外リストエディタを開く。"""
