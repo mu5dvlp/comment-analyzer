@@ -126,6 +126,12 @@ git tag v0.2.0
 git push origin v0.2.0
 ```
 
+## コントリビュート
+
+バグ報告・機能提案は [Issues](../../issues) へお気軽にどうぞ。
+開発に参加したい方は [CONTRIBUTING.md](CONTRIBUTING.md) をご覧ください。
+コミュニティの行動規範は [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md)、脆弱性の報告は [SECURITY.md](SECURITY.md) を参照してください。
+
 ## ライセンス
 
 MIT License。主な依存ライブラリのライセンス:

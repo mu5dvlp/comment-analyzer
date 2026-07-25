@@ -18,7 +18,7 @@ uv run pytest tests/test_nlp_analyzer.py -q   # 単一ファイルのテスト
 ## CI / リリース
 
 - `.github/workflows/ci.yml`: push/PRで lint・format・pytest(3OSマトリクス)。`uv sync --locked` を使うため **uv.lock を必ずコミットする**こと
-- `.github/workflows/release.yml`: `vX.Y.Z` タグのpushで、pyproject.toml の version と一致検証 → 3OSのPyInstallerバイナリをビルド → GitHub Release に添付。リリース時は先に pyproject.toml の version と `src/comment_analyzer/__init__.py` の `__version__` を**両方**上げる(ずれは test_version.py が検出)
+- `.github/workflows/release.yml`: `vX.Y.Z` タグのpushで、pyproject.toml の version と一致検証 → 3OSのPyInstallerバイナリをビルド → GitHub Release に添付。リリース時は先に pyproject.toml の version と `src/comment_analyzer/__init__.py` の `__version__` を**両方**上げる(ずれは test_version.py が検出)。あわせて `CHANGELOG.md` の `[未リリース]` 見出しを該当バージョン見出し(`[X.Y.Z] - YYYY-MM-DD`)に繰り下げる
 
 - パッケージ管理は **uv**(依存追加は `uv add`、pyproject.toml 直編集はしない)
 - 依存関係は必ず **.venv** を使用。Python は `.python-version`(3.12)に従う

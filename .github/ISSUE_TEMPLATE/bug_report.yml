@@ -1,0 +1,76 @@
+name: バグ報告
+description: 不具合・予期しない動作を報告する
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        バグ報告ありがとうございます。できるだけ詳しく記入してください。
+
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: 何が起きましたか？
+      description: 実際に起きた問題を具体的に説明してください。
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: 再現手順
+      description: 問題を再現するための手順を番号付きで記載してください。
+      placeholder: |
+        1. アプリを起動する
+        2. ○○を選択する
+        3. △△をクリックする
+        4. エラーが発生する
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: 期待する挙動
+      description: 本来どのように動作するべきか教えてください。
+    validations:
+      required: false
+
+  - type: dropdown
+    id: os
+    attributes:
+      label: OS
+      options:
+        - Windows
+        - macOS (Apple Silicon / M1以降)
+        - macOS (Intel)
+        - Linux
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: アプリのバージョン
+      description: ツールバーの「ℹ 情報」ダイアログで確認できます。
+      placeholder: 例: v0.2.0
+    validations:
+      required: false
+
+  - type: dropdown
+    id: install-type
+    attributes:
+      label: 実行方法
+      options:
+        - 配布バイナリ(Releases からダウンロード)
+        - ソースから実行(make run / uv run)
+    validations:
+      required: true
+
+  - type: textarea
+    id: screenshots
+    attributes:
+      label: スクリーンショット(任意)
+      description: 画面を貼り付けると状況の把握に役立ちます。
+    validations:
+      required: false
