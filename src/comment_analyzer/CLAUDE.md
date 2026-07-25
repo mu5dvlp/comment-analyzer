@@ -46,8 +46,8 @@ MainWindow  →  フィード / SentimentIndexChart / WordNodesView / TimelineCh
   - クォータ注意: liveChat/messages は呼び出しコストが高め。ポーリング間隔はAPIの指示値に従う
 - `twitcasting.py`: TwitCasting API v2 をRESTで直接呼ぶ。認証はClientID/ClientSecretの**Basic認証(アプリ単位)**でユーザーOAuth不要。ヘッダーに `X-Api-Version: 2.0` 必須
   - `connect()`: `/users/{user_id}/current_live` で配信中のムービーIDを解決(非配信時は404)
-  - `fetch()`: `/movies/{movie_id}/comments?limit=50`。レスポンスは**新しい順なので時系列順に反転**して返し、最新コメントIDを `slice_id` として次回に引き継いで増分取得。
-    **slice_id は「そのID以降(境界を含む)」の仕様**で前回の最新コメントが毎回再送されるため、返却済みIDを記録(上限200件)して重複排除する
+  - `fetch()`: `/movies/{movie_id}/comments?limit=20`。レスポンスは**新しい順なので時系列順に反転**して返し、最新コメントIDを `slice_id` として次回に引き継いで増分取得。境界の再送に備えて返却済みIDを記録(上限200件)し重複排除する
+  - **APIの罠(2026-07実測)**: limit はドキュメント上最大50だが、**26以上を指定すると HTTP 200 のまま空の comments が返り**、slice_id が進まず取得が完全に止まる。limit は 20 に固定すること。また slice_id の境界コメントは実測では再送されない(exclusive)が、ドキュメントは「以降」表記で曖昧なため重複排除は維持
   - `parse_user_id()`: `twitcasting.tv/{ユーザーID}` URL(www/sslホスト・末尾パス付き可)/ 素のID(`c:`・`g:` プレフィックス可)に対応
   - レートリミットは60リクエスト/60秒のため `poll_interval` は固定5.0秒
 - `demo.py`: APIキー不要の動作確認用。内蔵コメントプールからランダム生成。`rng` 注入でテスト時にシード固定可

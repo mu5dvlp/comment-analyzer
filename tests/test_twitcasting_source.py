@@ -540,12 +540,16 @@ class TestFetch:
             source.fetch()
 
     def test_fetch_limit_param_sent(self) -> None:
-        """fetch リクエストに limit=50 が付与されることを確認する。"""
+        """fetch リクエストの limit が 25 以下であることを確認する。
+
+        TwitCasting API はドキュメント上 limit 最大 50 だが、実際には 26 以上を
+        指定すると HTTP 200 のまま空の comments を返し、取得が止まる(2026-07 実測)。
+        """
         source, session = self._connected_source([_comments_response([])])
         source.fetch()
 
         fetch_call = session.calls[1]
-        assert fetch_call["params"]["limit"] == 50
+        assert 1 <= fetch_call["params"]["limit"] <= 25
 
     def test_fetch_no_slice_id_on_first_call(self) -> None:
         """初回の fetch に slice_id が含まれないことを確認する。"""

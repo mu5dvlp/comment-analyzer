@@ -26,6 +26,11 @@ _API_VERSION = "2.0"
 # ポーリング間隔(秒)。レートリミット 60回/60秒 に対して十分安全な値
 _POLL_INTERVAL_SECONDS = 5.0
 
+# 1回の取得件数。API ドキュメント上の最大は 50 だが、実際には 26 以上を指定すると
+# エラーではなく HTTP 200 + 空の comments が返ってくる(2026-07 実測)。
+# 空応答だと slice_id が進まず取得が止まるため、安全側の 20 に抑える
+_FETCH_LIMIT = 20
+
 # 返却済みコメント ID を記録する件数。slice_id は「その ID 以降(境界を含む)」の
 # 仕様のため前回の最新コメントが毎回再送される。重複窓は最大でも limit(50)件
 # なので、この件数を覚えておけば十分に重複を排除できる
@@ -146,14 +151,14 @@ class TwitCastingCommentSource(CommentSource):
 
         connect() を呼び出す前に使うと CommentSourceError を送出する。
         レスポンスは新しい順(降順)のため、時系列順(古い順)に反転して返す。
-        slice_id は「その ID 以降(境界を含む)」の仕様で前回の最新コメントが
-        再送されるため、返却済み ID を記録して重複を取り除く。
+        slice_id の境界コメントが再送されても二重にならないよう、
+        返却済み ID を記録して重複を取り除く。
         """
         if self._movie_id is None:
             raise CommentSourceError("connect() を先に呼び出してください")
 
         endpoint = f"{_TC_API_BASE}/movies/{self._movie_id}/comments"
-        params: dict[str, str | int] = {"limit": 50}
+        params: dict[str, str | int] = {"limit": _FETCH_LIMIT}
         if self._slice_id is not None:
             params["slice_id"] = self._slice_id
 
