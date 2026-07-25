@@ -1301,3 +1301,29 @@ def test_janome_tokenizer_is_subclass_of_tokenizer():
     from comment_analyzer.nlp.tokenizer import JanomeTokenizer
 
     assert issubclass(JanomeTokenizer, Tokenizer)
+
+
+def test_dict_dialog_score_spinbox_ignores_wheel(qapp, tmp_path):
+    """辞書エディタのスコア欄がマウスホイールで変化しないことを確認する。"""
+    from PySide6.QtCore import QPoint, QPointF, Qt
+    from PySide6.QtGui import QWheelEvent
+
+    from comment_analyzer.gui.dict_dialog import UserDictDialog
+
+    dialog = UserDictDialog(path=tmp_path / "dict.json")
+    dialog._append_row("テスト", 0.5)
+    spin = dialog._table.cellWidget(0, 1)
+
+    event = QWheelEvent(
+        QPointF(5, 5),
+        QPointF(5, 5),
+        QPoint(0, 0),
+        QPoint(0, 120),  # ホイール1ノッチ分の回転
+        Qt.MouseButton.NoButton,
+        Qt.KeyboardModifier.NoModifier,
+        Qt.ScrollPhase.NoScrollPhase,
+        False,
+    )
+    qapp.sendEvent(spin, event)
+
+    assert spin.value() == 0.5, "ホイールでスコアが変わらないこと"

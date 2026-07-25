@@ -26,6 +26,18 @@ from PySide6.QtWidgets import (
 from comment_analyzer.config.user_dict import default_user_dict_path, load_user_dict, save_user_dict
 
 
+class NoWheelDoubleSpinBox(QDoubleSpinBox):
+    """マウスホイールでの値変更を無効にした QDoubleSpinBox。
+
+    テーブルのスクロール中にカーソル下のスコアが意図せず変わる誤操作を防ぐ。
+    ホイールイベントは無視して親(テーブル)のスクロールに渡す。
+    値の変更はキーボード入力・矢印キー・上下ボタンで行う。
+    """
+
+    def wheelEvent(self, event) -> None:  # type: ignore[override]
+        event.ignore()
+
+
 class UserDictDialog(QDialog):
     """ユーザー辞書を編集するダイアログ。
 
@@ -117,7 +129,7 @@ class UserDictDialog(QDialog):
         self._table.setItem(row, 0, word_item)
 
         # スコア列: QDoubleSpinBox をセルウィジェットとして使用
-        spin = QDoubleSpinBox()
+        spin = NoWheelDoubleSpinBox()
         spin.setRange(-1.0, 1.0)
         spin.setSingleStep(0.1)
         spin.setDecimals(1)
