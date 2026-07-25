@@ -990,3 +990,17 @@ def test_word_node_clicked_copies_to_clipboard(qapp):
 
     assert qapp.clipboard().text() == "草"
     window.close()
+
+
+def test_word_list_pane_sorted_and_filtered(qapp):
+    """右側の一覧が除外リスト適用後の単語を出現数の降順で表示することを確認する。"""
+    from comment_analyzer.gui.main_window import MainWindow
+
+    window = MainWindow(settings=AppSettings(), build_session=_fake_build_session)
+    window._exclude_words = frozenset({"w"})
+    window._last_snapshot = Snapshot(word_counts=(("草", 10), ("w", 8), ("配信", 3)))
+    window._refresh_word_views()
+
+    assert window._word_list_edit.toPlainText() == "草\t10\n配信\t3"
+    assert window._word_list_edit.isReadOnly(), "一覧は読み取り専用であること"
+    window.close()

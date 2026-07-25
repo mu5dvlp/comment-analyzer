@@ -22,6 +22,7 @@ from PySide6.QtWidgets import (
     QListWidgetItem,
     QMainWindow,
     QMessageBox,
+    QPlainTextEdit,
     QPushButton,
     QSpinBox,
     QSplitter,
@@ -232,7 +233,21 @@ class MainWindow(QMainWindow):
 
         self._word_nodes = WordNodesView()
         self._word_nodes.word_clicked.connect(self._on_word_node_clicked)
-        word_layout.addWidget(self._word_nodes, 1)
+
+        # 右側: 出現数の降順一覧(読み取り専用テキスト。選択してコピーできる)
+        self._word_list_edit = QPlainTextEdit()
+        self._word_list_edit.setReadOnly(True)
+        self._word_list_edit.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)
+        self._word_list_edit.setPlaceholderText("コメント待機中...")
+        self._word_list_edit.setToolTip(
+            "表示中の単語一覧(出現数の降順)。テキストを選択してコピーできます"
+        )
+
+        word_splitter = QSplitter()
+        word_splitter.addWidget(self._word_nodes)
+        word_splitter.addWidget(self._word_list_edit)
+        word_splitter.setSizes([600, 160])
+        word_layout.addWidget(word_splitter, 1)
         tabs.addTab(word_tab, "頻出ワード")
 
         # タブ3: コメント量推移(集計間隔・表示範囲コントロール付き)
@@ -449,10 +464,7 @@ class MainWindow(QMainWindow):
         if dialog.exec():
             self._exclude_words = frozenset(load_exclude_words())
             # キャッシュ済み Snapshot から頻出ワードを即時再描画
-            self._word_nodes.update_words(
-                filter_word_counts(self._last_snapshot.word_counts, self._exclude_words),
-                self._word_top_n_spin.value(),
-            )
+            self._refresh_word_views()
 
     # ──────────────────────────────────────────────────────────────────────
     # ワーカーシグナル受信
@@ -475,17 +487,24 @@ class MainWindow(QMainWindow):
         # 頻出ワード: 3秒以上経過したら更新
         if elapsed_ms - self._wc_last_ms >= _WORD_THROTTLE_MS:
             self._wc_last_ms = elapsed_ms
-            self._word_nodes.update_words(
-                filter_word_counts(snapshot.word_counts, self._exclude_words),
-                self._word_top_n_spin.value(),
-            )
+            self._refresh_word_views()
+
+    def _refresh_word_views(self) -> None:
+        """キャッシュ済み Snapshot から頻出ワードのノード表示と右側の一覧を更新する。"""
+        words = filter_word_counts(self._last_snapshot.word_counts, self._exclude_words)
+        top_n = self._word_top_n_spin.value()
+        self._word_nodes.update_words(words, top_n)
+
+        # 一覧は表示中と同じ単語を出現数の降順で表示(word_counts は降順だが念のためソート)
+        top_words = sorted(words[:top_n], key=lambda wc: wc[1], reverse=True)
+        text = "\n".join(f"{word}\t{count}" for word, count in top_words)
+        # 内容が変わらない限り setPlainText しない(選択状態・スクロール位置を保つ)
+        if text != self._word_list_edit.toPlainText():
+            self._word_list_edit.setPlainText(text)
 
     def _on_word_top_n_changed(self) -> None:
         """「表示数」スピンボックス変更時にキャッシュ済み Snapshot から即時再描画する。"""
-        self._word_nodes.update_words(
-            filter_word_counts(self._last_snapshot.word_counts, self._exclude_words),
-            self._word_top_n_spin.value(),
-        )
+        self._refresh_word_views()
 
     def _on_timeline_options_changed(self) -> None:
         """集計間隔・表示範囲コンボ変更時にキャッシュ済み Snapshot から即時再描画する。"""

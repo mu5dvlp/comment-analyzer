@@ -86,8 +86,10 @@ MainWindow  →  フィード / SentimentIndexChart / WordNodesView / TimelineCh
     (pyplot はグローバルに FigureManager=隠しウィンドウを作るため)
 - `word_nodes_view.py`: `WordNodesView`。頻出語を円ノードの集まりで描画(半径∝√出現回数、
   螺旋走査の単純円充填)。表示数はタブ内のスピンボックス(5〜100、既定30)で変更。
-  タブ内の「📋 一覧をコピー」で表示中の単語をタブ区切り(単語\t回数)でクリップボードへコピー
-  (キャンバス描画のためテキスト選択は不可、という制約への代替)。
+  ノードクリックで `word_clicked(str)` シグナルを emit し、MainWindow がその単語を
+  クリップボードへコピー(ヒットテストは mpl_connect + Circle.contains)。
+  キャンバス上の文字はテキスト選択不可のため、右側に読み取り専用 QPlainTextEdit の
+  降順一覧(単語\t回数)を併設し、こちらは選択コピー可(更新は `_refresh_word_views`)。
   除外リストの適用は main_window.py の純関数 `filter_word_counts` が表示レベルで行う
   (集計は継続するため、除外解除で蓄積済みカウントのまま表示に戻る)
 - タブ内コントロール方針: 表示に関する設定(表示数・間隔・範囲)は設定ダイアログではなく
