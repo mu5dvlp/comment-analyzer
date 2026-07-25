@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+import os
+import tempfile
+from collections.abc import Sequence
+
 from janome.tokenizer import Tokenizer as JanomeInternalTokenizer
 
 from comment_analyzer.domain.interfaces import Tokenizer
@@ -12,11 +16,35 @@ class JanomeTokenizer(Tokenizer):
     """janome.tokenizer.Tokenizer をラップし、Tokenドメインモデルのリストを返すクラス。
 
     インスタンス生成時に内部トークナイザーを1回だけ初期化し、使い回す。
+
+    Parameters
+    ----------
+    user_words:
+        IPADIC が知らない語(スラング等)を1トークンとして扱わせるための追加語彙。
+        Janome の簡易ユーザー定義辞書(カスタム名詞)として組み込む。
+        品詞は「名詞」扱いになる点に注意。
     """
 
-    def __init__(self) -> None:
+    def __init__(self, user_words: Sequence[str] | None = None) -> None:
         """内部トークナイザーを初期化する。"""
-        self._tokenizer = JanomeInternalTokenizer()
+        if user_words:
+            # 簡易ユーザー辞書(simpledic)形式: 表層形,品詞,読み
+            # 読みは照合に使わないため表層形をそのまま入れる
+            lines = "".join(f"{w},カスタム名詞,{w}\n" for w in user_words)
+            with tempfile.NamedTemporaryFile(
+                "w", suffix=".csv", delete=False, encoding="utf-8"
+            ) as f:
+                f.write(lines)
+                udic_path = f.name
+            try:
+                # Janome はユーザー辞書を初期化時に読み込むため、生成後はファイル不要
+                self._tokenizer = JanomeInternalTokenizer(
+                    udic=udic_path, udic_type="simpledic", udic_enc="utf8"
+                )
+            finally:
+                os.unlink(udic_path)
+        else:
+            self._tokenizer = JanomeInternalTokenizer()
 
     def tokenize(self, text: str) -> list[Token]:
         """テキストを形態素解析し、Tokenのリストを返す。

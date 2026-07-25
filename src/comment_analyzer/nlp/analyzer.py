@@ -48,6 +48,50 @@ def _is_symbol_entry(word: str) -> bool:
     return True
 
 
+def load_builtin_scores() -> dict[str, float]:
+    """内蔵の極性辞書を読み込んで返す。"""
+    with _DEFAULT_DICT_PATH.open(encoding="utf-8") as f:
+        return json.load(f)
+
+
+def build_dict_aware_tokenizer(scores: Mapping[str, float]) -> JanomeTokenizer:
+    """辞書の語が1トークンに分割されるよう調整したトークナイザを作る。
+
+    IPADIC が知らないスラング(「うざい」等)は素の janome では細切れに分割され、
+    辞書照合が成立しない。素のトークナイザで1トークンにならない辞書語を
+    Janome のユーザー定義辞書として組み込み、確実に照合できるようにする。
+    記号・絵文字系(部分文字列照合の対象)は除外する。
+    """
+    probe = JanomeTokenizer()
+    unknown_words: list[str] = []
+    for word in scores:
+        if _is_symbol_entry(word):
+            continue
+        # simpledic はCSVのため、区切り文字を含む語は組み込めない(スキップ)
+        if "," in word or "\n" in word:
+            continue
+        tokens = probe.tokenize(word)
+        if len(tokens) == 1:
+            token = tokens[0]
+            if token.base_form == word:
+                continue  # 素の janome が基本形として認識できる語
+            # 表層は1語だが基本形が別語になる語(「うるさ」→基本形「うるさい」等の
+            # 語幹截断形)。文脈によって分割が崩れるためカスタム語化したいが、
+            # 低コストのカスタム語は元の語(「うるさい」)の分割も奪ってしまう。
+            # 基本形が同スコアで辞書にある場合のみ(判定値が変わらず安全)組み込む。
+            # 「帰れ」(基本形「帰る」は辞書外)のような活用形は組み込まない
+            # (「帰れる」を 帰れ+る に割って誤判定するため)
+            if scores.get(token.base_form) == scores[word]:
+                unknown_words.append(word)
+            continue
+        # 複数トークンに割れる語(「うざい」「神回」等)は IPADIC 未知語。カスタム語化する
+        unknown_words.append(word)
+
+    if not unknown_words:
+        return probe
+    return JanomeTokenizer(user_words=unknown_words)
+
+
 class DictionarySentimentAnalyzer(SentimentAnalyzer):
     """極性辞書を使った辞書ベースの感情分析クラス。
 
@@ -78,7 +122,8 @@ class DictionarySentimentAnalyzer(SentimentAnalyzer):
         if extra_scores:
             self._dict.update(extra_scores)
 
-        self._tokenizer = JanomeTokenizer()
+        # 辞書語(スラング含む)が1トークンに分割されるよう調整したトークナイザを使う
+        self._tokenizer = build_dict_aware_tokenizer(self._dict)
 
         # 部分文字列照合対象のエントリを事前に分離しておく
         self._symbol_entries: dict[str, float] = {
@@ -116,6 +161,10 @@ class DictionarySentimentAnalyzer(SentimentAnalyzer):
             # symbol_entries に含まれるトークンは後の部分文字列照合で処理するためスキップ
             if key is not None and key in self._symbol_entries:
                 key = None
+            # スコア0のエントリは判定に影響しない「分割ヒント」(例: 「きも」による
+            # 「きもち」の誤分割を防ぐ保護エントリ)。根拠語にも載せない
+            if key is not None and self._dict[key] == 0:
+                key = None
 
             if key is not None:
                 score = self._dict[key]
@@ -152,10 +201,10 @@ class DictionarySentimentAnalyzer(SentimentAnalyzer):
                 # このトークンのsurfaceを追跡(部分文字列照合との二重カウント防止)
                 symbol_matched.add(token.surface)
 
-        # 2. 記号・絵文字・スラング系エントリの部分文字列照合
+        # 2. 記号・絵文字・スラング系エントリの部分文字列照合(スコア0の分割ヒントは除く)
         for word, score in self._symbol_entries.items():
             # トークン照合で既にマッチしたsurfaceと重複していないか確認しつつ部分一致判定
-            if word in text and word not in symbol_matched:
+            if score != 0 and word in text and word not in symbol_matched:
                 total_score += score
                 matched_words.append(word)
                 # 部分文字列照合では出現回数を掛けず score をそのまま加算するため同値を記録する

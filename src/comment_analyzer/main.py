@@ -73,10 +73,13 @@ def main() -> None:
 
     # ─── メインウィンドウ ──────────────────────────────────────────────────
     # 具象実装(nlp)はここだけでインポートする
+    from comment_analyzer.config.user_dict import load_user_dict
     from comment_analyzer.gui.main_window import MainWindow
-    from comment_analyzer.nlp.tokenizer import JanomeTokenizer
+    from comment_analyzer.nlp.analyzer import build_dict_aware_tokenizer, load_builtin_scores
 
-    window = MainWindow(settings=settings, build_session=build_session, tokenizer=JanomeTokenizer())
+    # 形態素解析タブの表示も分析と同じ分割になるよう、辞書語を組み込んだトークナイザを使う
+    view_tokenizer = build_dict_aware_tokenizer({**load_builtin_scores(), **load_user_dict()})
+    window = MainWindow(settings=settings, build_session=build_session, tokenizer=view_tokenizer)
     window.show()
 
     sys.exit(app.exec())

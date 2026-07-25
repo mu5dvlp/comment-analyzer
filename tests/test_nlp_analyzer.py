@@ -252,3 +252,42 @@ class TestMatchedScores:
         assert "👍" in result.matched_words
         idx = list(result.matched_words).index("👍")
         assert result.matched_scores[idx] == pytest.approx(0.7)
+
+
+class TestDictAwareTokenizer:
+    """辞書語のカスタム語化(build_dict_aware_tokenizer)のテストケース。内蔵辞書を使う。"""
+
+    def test_janome_tokenizer_user_words(self) -> None:
+        """user_words に渡した語が1トークンとして分割される。"""
+        from comment_analyzer.nlp.tokenizer import JanomeTokenizer
+
+        tok = JanomeTokenizer(user_words=["うざい"])
+        surfaces = [t.surface for t in tok.tokenize("うざいなー")]
+        assert "うざい" in surfaces
+
+    def test_slang_hits_via_custom_word(self) -> None:
+        """IPADIC が知らないスラング(うざい)が1トークンになり判定にヒットする。"""
+        a = DictionarySentimentAnalyzer()
+        result = a.analyze("うざいなー")
+        assert result.sentiment == Sentiment.NEGATIVE
+        assert "うざい" in result.matched_words
+
+    def test_truncated_form_with_same_score(self) -> None:
+        """基本形と同スコアの截断形(うるさ)は文脈中でもヒットする。"""
+        a = DictionarySentimentAnalyzer()
+        assert a.analyze("まじうるさ").sentiment == Sentiment.NEGATIVE
+
+    def test_conjugated_entry_not_custom_registered(self) -> None:
+        """活用形エントリ(帰れ)はカスタム語化されず「帰れる」を誤爆しない。"""
+        a = DictionarySentimentAnalyzer()
+        assert a.analyze("明日帰れるかな").sentiment == Sentiment.NEUTRAL
+        assert a.analyze("帰れ").sentiment == Sentiment.NEGATIVE
+
+    def test_zero_score_entry_is_split_hint_only(self) -> None:
+        """スコア0のエントリ(きもち)は誤分割を防ぐが判定・根拠語に影響しない。"""
+        a = DictionarySentimentAnalyzer()
+        # 「きもちいい」は「きも」に食われずポジ判定
+        assert a.analyze("きもちいい").sentiment == Sentiment.POSITIVE
+        # 「きもち」自体は中立で根拠語にも載らない
+        result = a.analyze("いいきもち")
+        assert "きもち" not in result.matched_words
