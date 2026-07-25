@@ -29,7 +29,7 @@ def main() -> None:
     configure_matplotlib_japanese_font()
 
     # 設定を読み込む
-    from comment_analyzer.config.settings import SOURCE_DEMO, AppSettings
+    from comment_analyzer.config.settings import SOURCE_DEMO, SOURCE_TWITCASTING, AppSettings
 
     settings = AppSettings.load()
 
@@ -51,6 +51,14 @@ def main() -> None:
             from comment_analyzer.sources.demo import DemoCommentSource
 
             source = DemoCommentSource()
+        elif s.source_type == SOURCE_TWITCASTING:
+            from comment_analyzer.sources.twitcasting import TwitCastingCommentSource
+
+            source = TwitCastingCommentSource(
+                client_id=s.twitcasting_client_id,
+                client_secret=s.twitcasting_client_secret,
+                url=s.stream_url,
+            )
         else:
             from comment_analyzer.sources.youtube import YouTubeCommentSource
 

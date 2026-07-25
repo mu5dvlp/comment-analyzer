@@ -30,7 +30,12 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from comment_analyzer.config.settings import SOURCE_DEMO, SOURCE_YOUTUBE, AppSettings
+from comment_analyzer.config.settings import (
+    SOURCE_DEMO,
+    SOURCE_TWITCASTING,
+    SOURCE_YOUTUBE,
+    AppSettings,
+)
 from comment_analyzer.core.pipeline import AnalysisSession
 from comment_analyzer.domain.models import Sentiment, Snapshot
 from comment_analyzer.gui.charts import SentimentIndexChart, TimelineChart
@@ -56,6 +61,7 @@ _COLOR_NEUTRAL = QColor("white")
 _SOURCE_OPTIONS: list[tuple[str, str]] = [
     ("デモ(お試し)", SOURCE_DEMO),
     ("YouTube", SOURCE_YOUTUBE),
+    ("ツイキャス", SOURCE_TWITCASTING),
 ]
 
 
@@ -285,7 +291,7 @@ class MainWindow(QMainWindow):
     # ──────────────────────────────────────────────────────────────────────
 
     def _set_combo_by_code(self, code: str) -> None:
-        """コード値(SOURCE_DEMO / SOURCE_YOUTUBE)でコンボを選択する。"""
+        """コード値(SOURCE_DEMO / SOURCE_YOUTUBE / SOURCE_TWITCASTING)でコンボを選択する。"""
         for i in range(self._source_combo.count()):
             if self._source_combo.itemData(i) == code:
                 self._source_combo.setCurrentIndex(i)
@@ -305,6 +311,20 @@ class MainWindow(QMainWindow):
                 "APIキー未設定",
                 "YouTube のコメント取得には APIキーが必要です。\n設定画面を開きますか?",
             )
+            if answer == QMessageBox.StandardButton.Yes:
+                self._on_settings()
+            return
+
+        # ツイキャスは ClientID と ClientSecret が必須。未設定なら設定画面へ誘導する
+        source_type = self._settings.source_type
+        client_id = self._settings.twitcasting_client_id
+        client_secret = self._settings.twitcasting_client_secret
+        if source_type == SOURCE_TWITCASTING and not (client_id and client_secret):
+            msg = (
+                "ツイキャスのコメント取得には ClientID と ClientSecret が必要です。\n"
+                "設定画面を開きますか?"
+            )
+            answer = QMessageBox.question(self, "認証情報未設定", msg)
             if answer == QMessageBox.StandardButton.Yes:
                 self._on_settings()
             return

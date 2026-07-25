@@ -17,6 +17,7 @@ APP_NAME = "comment-analyzer"
 
 SOURCE_DEMO = "demo"
 SOURCE_YOUTUBE = "youtube"
+SOURCE_TWITCASTING = "twitcasting"
 
 
 def default_settings_path() -> Path:
@@ -28,9 +29,11 @@ def default_settings_path() -> Path:
 class AppSettings:
     """GUIで編集できるユーザー設定。"""
 
-    source_type: str = SOURCE_DEMO  # "demo" | "youtube"
+    source_type: str = SOURCE_DEMO  # "demo" | "youtube" | "twitcasting"
     youtube_api_key: str = ""
     stream_url: str = ""
+    twitcasting_client_id: str = ""
+    twitcasting_client_secret: str = ""
 
     @classmethod
     def load(cls, path: Path | None = None) -> AppSettings:

@@ -17,11 +17,17 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
 )
 
-from comment_analyzer.config.settings import SOURCE_DEMO, SOURCE_YOUTUBE, AppSettings
+from comment_analyzer.config.settings import (
+    SOURCE_DEMO,
+    SOURCE_TWITCASTING,
+    SOURCE_YOUTUBE,
+    AppSettings,
+)
 
 _SOURCE_LABELS: dict[str, str] = {
     SOURCE_DEMO: "デモ(お試し)",
     SOURCE_YOUTUBE: "YouTube",
+    SOURCE_TWITCASTING: "ツイキャス",
 }
 
 
@@ -77,6 +83,25 @@ class SettingsDialog(QDialog):
         self._api_key_edit.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         form.addRow("YouTube APIキー:", self._api_key_edit)
 
+        # ツイキャス ClientID
+        self._twitcasting_client_id_edit = QLineEdit(self._settings.twitcasting_client_id)
+        self._twitcasting_client_id_edit.setPlaceholderText("ツイキャスAPIの ClientID を入力")
+        self._twitcasting_client_id_edit.setSizePolicy(
+            QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed
+        )
+        form.addRow("ツイキャス ClientID:", self._twitcasting_client_id_edit)
+
+        # ツイキャス ClientSecret
+        self._twitcasting_client_secret_edit = QLineEdit(self._settings.twitcasting_client_secret)
+        self._twitcasting_client_secret_edit.setEchoMode(QLineEdit.EchoMode.Password)
+        self._twitcasting_client_secret_edit.setPlaceholderText(
+            "ツイキャスAPIの ClientSecret を入力"
+        )
+        self._twitcasting_client_secret_edit.setSizePolicy(
+            QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed
+        )
+        form.addRow("ツイキャス ClientSecret:", self._twitcasting_client_secret_edit)
+
         # デフォルト配信 URL
         self._url_edit = QLineEdit(self._settings.stream_url)
         self._url_edit.setPlaceholderText("https://www.youtube.com/watch?v=...")
@@ -97,6 +122,10 @@ class SettingsDialog(QDialog):
         """OK ボタン押下時に設定を保存してダイアログを閉じる。"""
         self._settings.source_type = self._source_combo.currentData()
         self._settings.youtube_api_key = self._api_key_edit.text().strip()
+        self._settings.twitcasting_client_id = self._twitcasting_client_id_edit.text().strip()
+        self._settings.twitcasting_client_secret = (
+            self._twitcasting_client_secret_edit.text().strip()
+        )
         self._settings.stream_url = self._url_edit.text().strip()
         self._settings.save()
         self.accept()
