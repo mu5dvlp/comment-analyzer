@@ -396,6 +396,53 @@ class TestFetch:
         fetch_call_2 = session.calls[2]  # calls[0]=connect, [1]=1回目fetch, [2]=2回目fetch
         assert fetch_call_2["params"].get("slice_id") == "999"
 
+    def test_fetch_boundary_comment_not_duplicated(self) -> None:
+        """slice_id の境界再送(ID以降=境界を含む)で前回の最新コメントが重複しない。"""
+        raw1 = [
+            _make_comment("200", "1回目の最新"),
+            _make_comment("100", "1回目の古い方"),
+        ]
+        # API は slice_id のコメント自身も再送してくる
+        raw2 = [
+            _make_comment("300", "2回目の新着"),
+            _make_comment("200", "1回目の最新"),
+        ]
+        source, _ = self._connected_source([_comments_response(raw1), _comments_response(raw2)])
+
+        first = source.fetch()
+        second = source.fetch()
+
+        assert [c.id for c in first] == ["100", "200"]
+        # 2回目は新着のみが返り、境界の 200 は重複しない
+        assert [c.id for c in second] == ["300"]
+
+    def test_fetch_no_new_comments_returns_empty(self) -> None:
+        """新着がない間、境界コメントだけの再送が続いても空リストを返す。"""
+        raw1 = [_make_comment("200", "最新")]
+        raw2 = [_make_comment("200", "最新")]
+        raw3 = [_make_comment("200", "最新")]
+        source, _ = self._connected_source(
+            [_comments_response(raw1), _comments_response(raw2), _comments_response(raw3)]
+        )
+
+        assert len(source.fetch()) == 1
+        assert source.fetch() == []
+        assert source.fetch() == []
+
+    def test_seen_ids_bounded(self) -> None:
+        """返却済み ID の記録が上限件数を超えて増えないことを確認する。"""
+        from comment_analyzer.sources.twitcasting import _SEEN_IDS_MAX
+
+        source, _ = self._connected_source([])
+        for i in range(_SEEN_IDS_MAX + 50):
+            source._remember_id(str(i))
+
+        assert len(source._seen_ids) == _SEEN_IDS_MAX
+        assert len(source._seen_order) == _SEEN_IDS_MAX
+        # 直近の ID は覚えていて、最古の ID は捨てられている
+        assert str(_SEEN_IDS_MAX + 49) in source._seen_ids
+        assert "0" not in source._seen_ids
+
     def test_fetch_empty_response_slice_id_unchanged(self) -> None:
         """空レスポンスで slice_id が維持されることを確認する。"""
         raw1 = [_make_comment("500", "コメント")]

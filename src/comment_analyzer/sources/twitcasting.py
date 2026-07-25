@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import base64
 import re
+from collections import deque
 from datetime import datetime, timezone
 from urllib.parse import urlparse
 
@@ -24,6 +25,11 @@ _API_VERSION = "2.0"
 
 # ポーリング間隔(秒)。レートリミット 60回/60秒 に対して十分安全な値
 _POLL_INTERVAL_SECONDS = 5.0
+
+# 返却済みコメント ID を記録する件数。slice_id は「その ID 以降(境界を含む)」の
+# 仕様のため前回の最新コメントが毎回再送される。重複窓は最大でも limit(50)件
+# なので、この件数を覚えておけば十分に重複を排除できる
+_SEEN_IDS_MAX = 200
 
 # 素のユーザー ID として認められる正規表現
 # ツイキャスの ID は英数字・アンダースコアで、キャスアカウントは c: プレフィックス付き
@@ -106,6 +112,10 @@ class TwitCastingCommentSource(CommentSource):
         # fetch() 後に更新される値
         self._slice_id: str | None = None
 
+        # 返却済みコメント ID(重複排除用)。挿入順を deque で管理し古いものから捨てる
+        self._seen_ids: set[str] = set()
+        self._seen_order: deque[str] = deque()
+
     # ------------------------------------------------------------------
     # CommentSource の実装
     # ------------------------------------------------------------------
@@ -136,6 +146,8 @@ class TwitCastingCommentSource(CommentSource):
 
         connect() を呼び出す前に使うと CommentSourceError を送出する。
         レスポンスは新しい順(降順)のため、時系列順(古い順)に反転して返す。
+        slice_id は「その ID 以降(境界を含む)」の仕様で前回の最新コメントが
+        再送されるため、返却済み ID を記録して重複を取り除く。
         """
         if self._movie_id is None:
             raise CommentSourceError("connect() を先に呼び出してください")
@@ -162,6 +174,12 @@ class TwitCastingCommentSource(CommentSource):
         # API レスポンスは降順(新しい順)なので昇順(古い順)に反転する
         comments: list[Comment] = []
         for item in reversed(raw_comments):
+            comment_id = str(item["id"])
+            if comment_id in self._seen_ids:
+                # slice_id の境界再送などで返却済みのコメントはスキップ
+                continue
+            self._remember_id(comment_id)
+
             message = item.get("message")
             if not message:
                 # message が無い、または空のアイテムはスキップ
@@ -175,7 +193,7 @@ class TwitCastingCommentSource(CommentSource):
 
             comments.append(
                 Comment(
-                    id=str(item["id"]),
+                    id=comment_id,
                     text=message,
                     published_at=published_at,
                     author_id=author_id,
@@ -193,6 +211,14 @@ class TwitCastingCommentSource(CommentSource):
     # ------------------------------------------------------------------
     # 内部ヘルパー
     # ------------------------------------------------------------------
+
+    def _remember_id(self, comment_id: str) -> None:
+        """返却済みコメント ID を記録する。上限を超えたら古いものから捨てる。"""
+        if len(self._seen_order) >= _SEEN_IDS_MAX:
+            oldest = self._seen_order.popleft()
+            self._seen_ids.discard(oldest)
+        self._seen_order.append(comment_id)
+        self._seen_ids.add(comment_id)
 
     def _raise_for_api_error(self, response: requests.Response, context: str) -> None:
         """API レスポンスの HTTP エラーを日本語の CommentSourceError に変換する。
