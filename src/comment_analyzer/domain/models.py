@@ -36,6 +36,7 @@ class SentimentScore:
 
     score は正がポジティブ・負がネガティブ。絶対値が大きいほど強い。
     matched_words は判定根拠となった辞書ヒット語(デバッグ・表示用)。
+    否定を検出した語は「ヒット語+否定語」形式で記録される(例: 悪い+ない)。
     """
 
     sentiment: Sentiment

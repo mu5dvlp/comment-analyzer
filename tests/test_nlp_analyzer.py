@@ -139,6 +139,12 @@ class TestNegation:
         negated = analyzer.analyze("嫌いじゃない")
         assert negated.score == pytest.approx(-plain.score * 0.5)
 
+    def test_negation_matched_words_combined(self, analyzer: DictionarySentimentAnalyzer) -> None:
+        """否定検出時の根拠語は「ヒット語+否定語」形式になる。"""
+        result = analyzer.analyze("嫌いじゃない")
+        assert result.sentiment == Sentiment.POSITIVE
+        assert "嫌い+ない" in result.matched_words
+
 
 class TestEmojiAndSymbol:
     """絵文字・記号系の照合テストケース。"""

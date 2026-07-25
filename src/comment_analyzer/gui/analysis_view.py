@@ -104,7 +104,11 @@ class AnalysisDetailView(QWidget):
             return
 
         tokens = self._tokenizer.tokenize(ac.comment.text)
-        matched = set(ac.score.matched_words)
+        # 否定検出時の根拠語は「ヒット語+否定語」形式(例: 悪い+ない)のため、
+        # 分解して両方のトークンをハイライト対象にする
+        matched: set[str] = set()
+        for word in ac.score.matched_words:
+            matched.update(word.split("+"))
         self._token_table.setRowCount(len(tokens))
         for row, token in enumerate(tokens):
             surface_item = QTableWidgetItem(token.surface)

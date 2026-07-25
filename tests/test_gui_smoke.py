@@ -1348,3 +1348,28 @@ def test_toolbar_button_font_enlarged(qapp):
         btn.ensurePolished()
         assert btn.fontInfo().pixelSize() >= 14, f"{btn.text()} のフォントが小さいまま"
     window.close()
+
+
+def test_analysis_view_highlights_negation_pair(qapp):
+    """「ヒット語+否定語」形式の根拠語で両方のトークンがハイライトされることを確認する。"""
+    from comment_analyzer.gui.analysis_view import AnalysisDetailView
+
+    view = AnalysisDetailView(tokenizer=FakeTokenizer())
+    ac = AnalyzedComment(
+        comment=Comment(
+            id="c1",
+            text="悪い ない",
+            published_at=datetime.now(tz=timezone.utc),
+            author_id="u1",
+            author_name="ユーザー",
+        ),
+        score=SentimentScore(
+            sentiment=Sentiment.POSITIVE, score=0.35, matched_words=("悪い+ない",)
+        ),
+    )
+    view.show_analyzed(ac)
+
+    assert view._token_table.rowCount() == 2
+    for row in range(2):
+        bg = view._token_table.item(row, 0).background().color().name()
+        assert bg == "#fff9c4", f"{row}行目がハイライトされていない"

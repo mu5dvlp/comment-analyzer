@@ -61,7 +61,8 @@ MainWindow  →  フィード / SentimentIndexChart / WordNodesView / TimelineCh
 - `analyzer.py`: `DictionarySentimentAnalyzer`
   - base_form → surface の順で辞書照合。合計スコアの符号で POSITIVE / NEGATIVE / NEUTRAL
   - 否定処理: ヒット語の直後2トークン以内の「ない/ぬ/ん(助動詞)」でスコアを**反転して半減**
-    (「嫌いじゃない」→ +0.4 の弱い肯定)。「ではない」は3トークンで窓外だが、窓を広げると
+    (「嫌いじゃない」→ +0.4 の弱い肯定)。否定検出時の matched_words は
+    「ヒット語+否定語」形式(例: 悪い+ない)。「ではない」は3トークンで窓外だが、窓を広げると
     「いいんじゃない?」(肯定の反語)を誤反転するため**意図的に対応しない**
   - 絵文字・記号(草の「w」等)は部分文字列照合で補足(トークン照合との二重カウント防止あり)
 - `keywords.py`: `JanomeKeywordExtractor`。名詞/形容詞/動詞の基本形を抽出し、非自立・代名詞・数・接尾・ストップワード・1文字ひらがなを除外

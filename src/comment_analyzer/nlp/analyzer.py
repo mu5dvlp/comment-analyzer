@@ -120,7 +120,7 @@ class DictionarySentimentAnalyzer(SentimentAnalyzer):
                 score = self._dict[key]
 
                 # 否定処理: 直後2トークン以内に否定語があればスコア反転
-                negated = False
+                negation_surface: str | None = None
                 for j in range(i + 1, min(i + 3, len(tokens))):
                     t = tokens[j]
                     # surface または base_form が否定語に一致するか確認
@@ -129,19 +129,23 @@ class DictionarySentimentAnalyzer(SentimentAnalyzer):
                         # 「ん」は助動詞のみ否定語として扱う
                         if t.surface == "ん" or t.base_form == "ん":
                             if t.part_of_speech == "助動詞":
-                                negated = True
+                                negation_surface = t.surface
                                 break
                         else:
-                            negated = True
+                            negation_surface = t.surface
                             break
 
-                if negated:
+                if negation_surface is not None:
                     # 反転して半減する。「嫌いじゃない」は「大好き」ほど強い肯定では
                     # ないため、全力の反転はやり過ぎ(例: 嫌い -0.8 → +0.4)
                     score = -score * 0.5
 
                 total_score += score
-                matched_words.append(key)
+                # 否定検出時は根拠語を「ヒット語+否定語」形式で記録する(例: 悪い+ない)
+                if negation_surface is not None:
+                    matched_words.append(f"{key}+{negation_surface}")
+                else:
+                    matched_words.append(key)
                 # このトークンのsurfaceを追跡(部分文字列照合との二重カウント防止)
                 symbol_matched.add(token.surface)
 
