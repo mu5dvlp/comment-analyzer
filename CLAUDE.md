@@ -32,7 +32,7 @@ src/ レイアウト + レイヤー分割。依存方向は必ず「外側 → d
 |---|---|---|
 | domain | `src/comment_analyzer/domain/` | 共有モデル(frozen dataclass)とインターフェース。他層に依存しない |
 | core | `src/comment_analyzer/core/` | 集計(aggregator)・パイプライン(pipeline)。純粋ロジック |
-| sources | `src/comment_analyzer/sources/` | CommentSource 実装(YouTube / デモ) |
+| sources | `src/comment_analyzer/sources/` | CommentSource 実装(YouTube / ツイキャス / デモ) |
 | nlp | `src/comment_analyzer/nlp/` | SentimentAnalyzer / KeywordExtractor 実装(Janome + 自作辞書) |
 | config | `src/comment_analyzer/config/` | ユーザー設定のJSON永続化(OS標準の設定ディレクトリ) |
 | gui | `src/comment_analyzer/gui/` | PySide6 ウィジェット群。具象実装(sources/nlp)を import しない |
