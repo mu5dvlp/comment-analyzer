@@ -54,7 +54,7 @@ MainWindow  →  フィード / SentimentIndexChart / WordNodesView / TimelineCh
 
 ### nlp/ — 言語解析実装
 - `tokenizer.py`: Janomeのラッパー。`Token(surface, base_form, 品詞大分類)` に正規化
-- `sentiment_dict.json`: `{"単語": スコア}`(-1.0〜1.0、正=ポジ)のフラットJSON、390語超。**オリジナル作成。既存極性辞書のコピー禁止**。動詞・形容詞は基本形で登録(base_form照合のため)
+- `sentiment_dict.json`: `{"単語": スコア}`(-1.0〜1.0、正=ポジ)のフラットJSON、400語超。**オリジナル作成。既存極性辞書のコピー禁止**。動詞・形容詞は基本形で登録(base_form照合のため)
 - ユーザー辞書: `DictionarySentimentAnalyzer(extra_scores=...)` で内蔵辞書の上に重ねる。
   同じ単語は追加分が優先。実体は `config/user_dict.py` が管理する設定ディレクトリの
   `user_dict.json`(同形式)で、GUIの辞書エディタから編集し、次回セッション構築時に反映
