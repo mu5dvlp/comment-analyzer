@@ -71,8 +71,10 @@ MainWindow  →  フィード / SentimentIndexChart / WordNodesView / TimelineCh
 
 ### gui/
 - `worker.py`: AnalysisWorker。`snapshot_ready(Snapshot)` / `error(str)` シグナル
-- `main_window.py`: QMainWindow。ツールバー(⚙設定) + 上部バー(取得元/URL/開始停止) +
-  左フィード + 右3タブ(ポジネガ指標/頻出ワード/コメント量推移) + ステータスバー
+- `main_window.py`: QMainWindow。ツールバー(⚙設定/📖辞書/ℹ️情報) + 上部バー(取得元/URL/開始停止) +
+  左フィード + 右3タブ(ポジネガ指標/頻出ワード/コメント量推移) + ステータスバー。
+  フィードの新着判定は表示済みの最新コメントID(`_feed_last_id`)で行う
+  (テキスト比較だと同文コメントの取りこぼし・重複が起きる)
 - `charts.py`: matplotlib埋め込み
   - `SentimentIndexChart`: `Snapshot.sentiment_index`(1ユーザー=1票で平均したポジ/中立/ネガ)を
     1本の水平積み上げバーで表示
@@ -92,6 +94,9 @@ MainWindow  →  フィード / SentimentIndexChart / WordNodesView / TimelineCh
 - `settings_dialog.py`: APIキー(パスワード表示)・デフォルトURL・取得元の編集
 - `dict_dialog.py`: ユーザー辞書エディタ(単語+スコアのテーブル編集、ツールバー「📖 辞書」から起動)
 - `exclude_dialog.py`: 頻出ワード除外リストエディタ(頻出ワードタブの「🚫 除外リスト...」から起動。OK で保存し即時再描画)
+- `about_dialog.py`: About ダイアログ(ツールバー「ℹ️ 情報」から起動)。バージョンは `__init__.py` の
+  `__version__` を表示。**リリース時は pyproject.toml と `__version__` の両方を上げる**こと
+  (ずれると test_version.py が落ちる)
 
 ### main.py — 組み立て(Composition Root)
 具象実装(sources/nlp)のimportはここの `build_session` ファクトリに集約。GUI部品には漏らさない。
