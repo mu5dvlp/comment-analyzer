@@ -37,11 +37,14 @@ class SentimentScore:
     score は正がポジティブ・負がネガティブ。絶対値が大きいほど強い。
     matched_words は判定根拠となった辞書ヒット語(デバッグ・表示用)。
     否定を検出した語は「ヒット語+否定語」形式で記録される(例: 悪い+ない)。
+    matched_scores は matched_words と対応する寄与スコア(否定処理適用後)。
+    matched_words と同じ順序・同じ長さで、各根拠語が total へ加算した値を保持する。
     """
 
     sentiment: Sentiment
     score: float
     matched_words: tuple[str, ...] = ()
+    matched_scores: tuple[float, ...] = ()
 
 
 @dataclass(frozen=True)

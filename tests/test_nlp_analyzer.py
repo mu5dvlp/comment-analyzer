@@ -197,3 +197,58 @@ class TestCompoundSentence:
         a = DictionarySentimentAnalyzer()
         result = a.analyze("最悪")
         assert result.sentiment == Sentiment.NEGATIVE
+
+
+class TestMatchedScores:
+    """matched_scores フィールドのテストケース。"""
+
+    def test_matched_scores_same_length_as_matched_words(
+        self, analyzer: DictionarySentimentAnalyzer
+    ) -> None:
+        """ヒットありのテキストで matched_scores と matched_words の長さが一致する。"""
+        result = analyzer.analyze("最高で楽しい")
+        assert len(result.matched_scores) == len(result.matched_words)
+        assert len(result.matched_scores) >= 1
+
+    def test_matched_scores_empty_when_no_hit(self, analyzer: DictionarySentimentAnalyzer) -> None:
+        """辞書にヒットしないテキストでは matched_scores も matched_words も空になる。"""
+        result = analyzer.analyze("今日は天気が晴れです")
+        assert result.matched_words == ()
+        assert result.matched_scores == ()
+
+    def test_matched_scores_value_for_plain_hit(
+        self, analyzer: DictionarySentimentAnalyzer
+    ) -> None:
+        """否定なしヒットの matched_scores は辞書スコアそのものと一致する。"""
+        # フィクスチャ辞書で 最高: 1.0
+        result = analyzer.analyze("最高")
+        assert "最高" in result.matched_words
+        idx = list(result.matched_words).index("最高")
+        assert result.matched_scores[idx] == pytest.approx(1.0)
+
+    def test_matched_scores_value_for_negation(self, analyzer: DictionarySentimentAnalyzer) -> None:
+        """否定処理後の matched_scores は反転して半減した値(+0.4)と一致する。
+
+        フィクスチャ辞書で 嫌い: -0.8。否定処理後は -(-0.8)*0.5 = +0.4。
+        """
+        result = analyzer.analyze("嫌いじゃない")
+        assert "嫌い+ない" in result.matched_words
+        idx = list(result.matched_words).index("嫌い+ない")
+        assert result.matched_scores[idx] == pytest.approx(0.4)
+
+    def test_matched_scores_sum_equals_total_score(
+        self, analyzer: DictionarySentimentAnalyzer
+    ) -> None:
+        """matched_scores の総和が score と一致する。"""
+        result = analyzer.analyze("最高で楽しい")
+        assert sum(result.matched_scores) == pytest.approx(result.score)
+
+    def test_matched_scores_symbol_entry(self, analyzer: DictionarySentimentAnalyzer) -> None:
+        """記号・絵文字系エントリの matched_scores は辞書スコアそのものと一致する。
+
+        フィクスチャ辞書で 👍: 0.7。部分文字列照合で1回だけ加算される。
+        """
+        result = analyzer.analyze("いいね👍")
+        assert "👍" in result.matched_words
+        idx = list(result.matched_words).index("👍")
+        assert result.matched_scores[idx] == pytest.approx(0.7)

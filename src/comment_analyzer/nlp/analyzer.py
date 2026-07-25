@@ -101,6 +101,7 @@ class DictionarySentimentAnalyzer(SentimentAnalyzer):
         tokens = self._tokenizer.tokenize(text)
         total_score = 0.0
         matched_words: list[str] = []
+        matched_scores: list[float] = []
 
         # トークンごとの照合済みフラグ(surface を追跡して二重カウント防止)
         # symbol_entries の照合で既にカウントした語を記録する
@@ -146,6 +147,8 @@ class DictionarySentimentAnalyzer(SentimentAnalyzer):
                     matched_words.append(f"{key}+{negation_surface}")
                 else:
                     matched_words.append(key)
+                # 実際に total_score へ加算した値を対応するスコアとして記録する
+                matched_scores.append(score)
                 # このトークンのsurfaceを追跡(部分文字列照合との二重カウント防止)
                 symbol_matched.add(token.surface)
 
@@ -155,6 +158,8 @@ class DictionarySentimentAnalyzer(SentimentAnalyzer):
             if word in text and word not in symbol_matched:
                 total_score += score
                 matched_words.append(word)
+                # 部分文字列照合では出現回数を掛けず score をそのまま加算するため同値を記録する
+                matched_scores.append(score)
 
         # 3. 感情ラベル判定
         if total_score > 0:
@@ -168,4 +173,5 @@ class DictionarySentimentAnalyzer(SentimentAnalyzer):
             sentiment=sentiment,
             score=total_score,
             matched_words=tuple(matched_words),
+            matched_scores=tuple(matched_scores),
         )

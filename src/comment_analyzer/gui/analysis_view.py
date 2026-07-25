@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
     QLabel,
@@ -59,8 +60,8 @@ class AnalysisDetailView(QWidget):
         layout.addWidget(self._result_label)
 
         # 形態素解析結果テーブル
-        self._token_table = QTableWidget(0, 3)
-        self._token_table.setHorizontalHeaderLabels(["表層形", "基本形", "品詞"])
+        self._token_table = QTableWidget(0, 4)
+        self._token_table.setHorizontalHeaderLabels(["表層形", "基本形", "品詞", "スコア"])
         self._token_table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         self._token_table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
         self._token_table.verticalHeader().setVisible(False)
@@ -109,6 +110,12 @@ class AnalysisDetailView(QWidget):
         matched: set[str] = set()
         for word in ac.score.matched_words:
             matched.update(word.split("+"))
+
+        # スコア列の表示用に matched_words と matched_scores を消費リストとして準備する。
+        # 辞書ヒット語(先頭部分)がそのトークンに対応するスコアを前から順に割り当てる。
+        remaining_words = list(ac.score.matched_words)
+        remaining_scores = list(ac.score.matched_scores)
+
         self._token_table.setRowCount(len(tokens))
         for row, token in enumerate(tokens):
             surface_item = QTableWidgetItem(token.surface)
@@ -116,11 +123,31 @@ class AnalysisDetailView(QWidget):
             pos_item = QTableWidgetItem(token.part_of_speech)
 
             # 極性辞書ヒット語の行をハイライト
-            if token.base_form in matched or token.surface in matched:
+            is_hit = token.base_form in matched or token.surface in matched
+            if is_hit:
                 for item in (surface_item, base_item, pos_item):
                     item.setBackground(_HIT_BG_COLOR)
                     item.setToolTip("極性辞書にヒット")
 
+            # スコア列: 辞書ヒット語(「ヒット語+否定語」の先頭=辞書ヒット語)が
+            # このトークンの base_form または surface と一致すれば対応スコアを表示する
+            score_text = "-"
+            score_align = Qt.AlignmentFlag.AlignCenter
+            if remaining_words and remaining_scores:
+                hit_key = remaining_words[0].split("+")[0]
+                if hit_key == token.base_form or hit_key == token.surface:
+                    contrib = remaining_scores[0]
+                    score_text = f"{contrib:+.2f}"
+                    score_align = Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
+                    remaining_words.pop(0)
+                    remaining_scores.pop(0)
+
+            score_item = QTableWidgetItem(score_text)
+            score_item.setTextAlignment(score_align)
+            if is_hit:
+                score_item.setBackground(_HIT_BG_COLOR)
+
             self._token_table.setItem(row, 0, surface_item)
             self._token_table.setItem(row, 1, base_item)
             self._token_table.setItem(row, 2, pos_item)
+            self._token_table.setItem(row, 3, score_item)

@@ -1373,3 +1373,52 @@ def test_analysis_view_highlights_negation_pair(qapp):
     for row in range(2):
         bg = view._token_table.item(row, 0).background().color().name()
         assert bg == "#fff9c4", f"{row}行目がハイライトされていない"
+
+
+# ─── テスト: AnalysisDetailView スコア列 ─────────────────────────────────
+
+
+def test_analysis_view_has_four_columns(qapp):
+    """トークン表が「表層形」「基本形」「品詞」「スコア」の4列であることを確認する。"""
+    from comment_analyzer.gui.analysis_view import AnalysisDetailView
+
+    view = AnalysisDetailView(tokenizer=FakeTokenizer())
+    assert view._token_table.columnCount() == 4
+    headers = [view._token_table.horizontalHeaderItem(col).text() for col in range(4)]
+    assert headers == ["表層形", "基本形", "品詞", "スコア"]
+
+
+def test_analysis_view_score_column_hit_and_neutral(qapp):
+    """matched_words=("悪い+ない",), matched_scores=(0.35,) のとき、
+    「悪い」行のスコア列に "+0.35"、「ない」行のスコア列に "-" が表示されることを確認する。"""
+    from comment_analyzer.gui.analysis_view import AnalysisDetailView
+
+    view = AnalysisDetailView(tokenizer=FakeTokenizer())
+    ac = AnalyzedComment(
+        comment=Comment(
+            id="score_test",
+            text="悪い ない",
+            published_at=datetime.now(tz=timezone.utc),
+            author_id="u1",
+            author_name="ユーザー",
+        ),
+        score=SentimentScore(
+            sentiment=Sentiment.POSITIVE,
+            score=0.35,
+            matched_words=("悪い+ない",),
+            matched_scores=(0.35,),
+        ),
+    )
+    view.show_analyzed(ac)
+
+    assert view._token_table.rowCount() == 2
+
+    # 行0: 「悪い」→ スコア列に "+0.35"
+    score_item_0 = view._token_table.item(0, 3)
+    assert score_item_0 is not None, "0行目スコアセルが存在しない"
+    assert score_item_0.text() == "+0.35", f"0行目スコアが期待値と異なる: {score_item_0.text()!r}"
+
+    # 行1: 「ない」(否定語側)→ スコア列に "-"
+    score_item_1 = view._token_table.item(1, 3)
+    assert score_item_1 is not None, "1行目スコアセルが存在しない"
+    assert score_item_1.text() == "-", f"1行目スコアが期待値と異なる: {score_item_1.text()!r}"
