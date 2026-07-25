@@ -276,7 +276,7 @@ class MainWindow(QMainWindow):
 
         # 右側: 出現数の降順一覧(読み取り専用テーブル。行番号がそのまま順位)
         self._word_table = WordCountTable(0, 3)
-        self._word_table.setHorizontalHeaderLabels(["単語", "回数", ""])
+        self._word_table.setHorizontalHeaderLabels(["単語", "回数", "コピー"])
         self._word_table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         self._word_table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
         self._word_table.setSelectionMode(QTableWidget.SelectionMode.ExtendedSelection)
