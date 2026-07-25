@@ -66,6 +66,7 @@ MainWindow  →  フィード / SentimentIndexChart / WordNodesView / TimelineCh
 ### config/
 - `settings.py`: `AppSettings`(source_type / youtube_api_key / stream_url)。platformdirs でOS標準の設定ディレクトリにJSON保存。壊れたファイルは黙ってデフォルトに戻す
 - `user_dict.py`: ユーザー辞書(追加極性辞書)の読み書き。壊れたファイル・不正エントリは無視し、スコアは-1.0〜1.0に丸める
+- `exclude_words.py`: 頻出ワード除外リスト(`exclude_words.json`、文字列配列)の読み書き。壊れたファイルは空リスト扱い、strip・順序保持で重複除去
 
 ### gui/
 - `worker.py`: AnalysisWorker。`snapshot_ready(Snapshot)` / `error(str)` シグナル
@@ -81,12 +82,15 @@ MainWindow  →  フィード / SentimentIndexChart / WordNodesView / TimelineCh
   - Figure は pyplot を使わず `matplotlib.figure.Figure` を直接生成すること
     (pyplot はグローバルに FigureManager=隠しウィンドウを作るため)
 - `word_nodes_view.py`: `WordNodesView`。頻出語を円ノードの集まりで描画(半径∝√出現回数、
-  螺旋走査の単純円充填)。表示数はタブ内のスピンボックス(5〜100、既定30)で変更
+  螺旋走査の単純円充填)。表示数はタブ内のスピンボックス(5〜100、既定30)で変更。
+  除外リストの適用は main_window.py の純関数 `filter_word_counts` が表示レベルで行う
+  (集計は継続するため、除外解除で蓄積済みカウントのまま表示に戻る)
 - タブ内コントロール方針: 表示に関する設定(表示数・間隔・範囲)は設定ダイアログではなく
   各タブのコンテンツ内に置く。設定ダイアログはAPIキー等の接続設定のみ
 - 日本語表示は main.py の `configure_matplotlib_japanese_font()`(utils/fonts.py)に依存
 - `settings_dialog.py`: APIキー(パスワード表示)・デフォルトURL・取得元の編集
 - `dict_dialog.py`: ユーザー辞書エディタ(単語+スコアのテーブル編集、ツールバー「📖 辞書」から起動)
+- `exclude_dialog.py`: 頻出ワード除外リストエディタ(頻出ワードタブの「🚫 除外リスト...」から起動。OK で保存し即時再描画)
 
 ### main.py — 組み立て(Composition Root)
 具象実装(sources/nlp)のimportはここの `build_session` ファクトリに集約。GUI部品には漏らさない。
