@@ -133,6 +133,12 @@ class TestNegation:
         assert result.sentiment == Sentiment.NEGATIVE
         assert result.score < 0
 
+    def test_negation_dampens_score(self, analyzer: DictionarySentimentAnalyzer) -> None:
+        """否定時は反転して半減する(「嫌いじゃない」は「大好き」ほど強くない)。"""
+        plain = analyzer.analyze("嫌い")
+        negated = analyzer.analyze("嫌いじゃない")
+        assert negated.score == pytest.approx(-plain.score * 0.5)
+
 
 class TestEmojiAndSymbol:
     """絵文字・記号系の照合テストケース。"""

@@ -52,7 +52,8 @@ class DictionarySentimentAnalyzer(SentimentAnalyzer):
     """極性辞書を使った辞書ベースの感情分析クラス。
 
     janome で形態素解析し、各トークンの base_form → surface の順で辞書照合する。
-    否定語が直後2トークン以内にある場合はスコアを反転させる。
+    否定語が直後2トークン以内にある場合はスコアを反転して半減させる
+    (「嫌いじゃない」は弱い肯定として扱う)。
     絵文字・記号系エントリはテキストへの部分文字列一致でも照合する。
     """
 
@@ -135,7 +136,9 @@ class DictionarySentimentAnalyzer(SentimentAnalyzer):
                             break
 
                 if negated:
-                    score = -score
+                    # 反転して半減する。「嫌いじゃない」は「大好き」ほど強い肯定では
+                    # ないため、全力の反転はやり過ぎ(例: 嫌い -0.8 → +0.4)
+                    score = -score * 0.5
 
                 total_score += score
                 matched_words.append(key)
