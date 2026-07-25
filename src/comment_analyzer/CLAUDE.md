@@ -89,8 +89,9 @@ MainWindow  →  フィード / SentimentIndexChart / WordNodesView / TimelineCh
   ノードクリックで `word_clicked(str)` シグナルを emit し、MainWindow がその単語を
   クリップボードへコピー(ヒットテストは mpl_connect + Circle.contains)。
   キャンバス上の文字はテキスト選択不可のため、右側に読み取り専用テーブル
-  (`WordCountTable`、単語/回数の降順)を併設。QTableWidget は標準コピー非対応のため
-  Ctrl+C で選択行を「単語\t回数」形式でコピーする実装を持つ(更新は `_refresh_word_views`)。
+  (`WordCountTable`、単語/回数/📋の降順)を併設。各行の📋ボタンでその単語だけをコピー。
+  QTableWidget は標準コピー非対応のため Ctrl+C で選択行を「単語\t回数」形式でコピーする
+  実装も持つ(更新は `_refresh_word_views`)。
   除外リストの適用は main_window.py の純関数 `filter_word_counts` が表示レベルで行う
   (集計は継続するため、除外解除で蓄積済みカウントのまま表示に戻る)
 - タブ内コントロール方針: 表示に関する設定(表示数・間隔・範囲)は設定ダイアログではなく

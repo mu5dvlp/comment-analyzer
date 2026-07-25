@@ -30,6 +30,7 @@ from PySide6.QtWidgets import (
     QTableWidgetItem,
     QTabWidget,
     QToolBar,
+    QToolButton,
     QVBoxLayout,
     QWidget,
 )
@@ -94,14 +95,9 @@ class WordCountTable(QTableWidget):
     標準ショートカット)で選択行を「単語<TAB>回数」の行形式でコピーする。
     """
 
-    def copy_selection(self, fallback_all: bool = False) -> int:
-        """選択中の行をクリップボードへコピーし、コピーした行数を返す。
-
-        fallback_all=True の場合、未選択なら全行をコピーする。
-        """
+    def copy_selection(self) -> int:
+        """選択中の行をクリップボードへコピーし、コピーした行数を返す。"""
         rows = sorted({index.row() for index in self.selectedIndexes()})
-        if not rows and fallback_all:
-            rows = list(range(self.rowCount()))
         lines = []
         for row in rows:
             word_item = self.item(row, 0)
@@ -268,13 +264,6 @@ class MainWindow(QMainWindow):
         self._exclude_btn.clicked.connect(self._on_exclude_words)
         word_ctrl.addWidget(self._exclude_btn)
 
-        self._copy_table_btn = QPushButton("📋 表をコピー")
-        self._copy_table_btn.setToolTip(
-            "右の表の選択行をコピーする(未選択なら全行)。表の上で Ctrl+C も使えます"
-        )
-        self._copy_table_btn.clicked.connect(self._on_copy_table)
-        word_ctrl.addWidget(self._copy_table_btn)
-
         copy_hint = QLabel("ノードをクリックで単語をコピー")
         copy_hint.setStyleSheet("color: #757575;")
         word_ctrl.addWidget(copy_hint)
@@ -286,16 +275,17 @@ class MainWindow(QMainWindow):
         self._word_nodes.word_clicked.connect(self._on_word_node_clicked)
 
         # 右側: 出現数の降順一覧(読み取り専用テーブル。行番号がそのまま順位)
-        self._word_table = WordCountTable(0, 2)
-        self._word_table.setHorizontalHeaderLabels(["単語", "回数"])
+        self._word_table = WordCountTable(0, 3)
+        self._word_table.setHorizontalHeaderLabels(["単語", "回数", ""])
         self._word_table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         self._word_table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
         self._word_table.setSelectionMode(QTableWidget.SelectionMode.ExtendedSelection)
         header = self._word_table.horizontalHeader()
         header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
         header.setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
+        header.setSectionResizeMode(2, QHeaderView.ResizeMode.ResizeToContents)
         self._word_table.setToolTip(
-            "表示中の単語一覧(出現数の降順)。行を選択して Ctrl+C でコピーできます"
+            "表示中の単語一覧(出現数の降順)。行を選択して Ctrl+C でもコピーできます"
         )
 
         word_splitter = QSplitter()
@@ -516,17 +506,12 @@ class MainWindow(QMainWindow):
         AboutDialog(parent=self).exec()
 
     def _on_word_node_clicked(self, word: str) -> None:
-        """頻出ワードのノードクリック時の処理。その単語をクリップボードへコピーする。"""
+        """頻出ワードのノードクリック・行のコピーボタン押下時の処理。
+
+        その単語をクリップボードへコピーし、ステータスバーに表示する。
+        """
         QApplication.clipboard().setText(word)
         self.statusBar().showMessage(f"「{word}」をコピーしました", 3000)
-
-    def _on_copy_table(self) -> None:
-        """「表をコピー」ボタン押下時の処理。選択行(未選択なら全行)をコピーする。"""
-        copied = self._word_table.copy_selection(fallback_all=True)
-        if copied == 0:
-            self.statusBar().showMessage("コピーする単語がありません", 3000)
-            return
-        self.statusBar().showMessage(f"頻出ワード {copied} 語をコピーしました", 3000)
 
     def _on_exclude_words(self) -> None:
         """「除外リスト...」ボタン押下時の処理。除外リストエディタを開く。"""
@@ -577,6 +562,14 @@ class MainWindow(QMainWindow):
             self._word_table.setItem(row, 0, QTableWidgetItem(word))
             count_item = QTableWidgetItem(str(count))
             count_item.setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+
+            # 行ごとの単語コピーボタン(押すとその単語だけをコピー)
+            copy_btn = QToolButton()
+            copy_btn.setText("📋")
+            copy_btn.setAutoRaise(True)
+            copy_btn.setToolTip(f"「{word}」をコピー")
+            copy_btn.clicked.connect(lambda _=False, w=word: self._on_word_node_clicked(w))
+            self._word_table.setCellWidget(row, 2, copy_btn)
             self._word_table.setItem(row, 1, count_item)
 
     def _on_word_top_n_changed(self) -> None:
