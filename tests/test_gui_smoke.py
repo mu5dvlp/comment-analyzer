@@ -936,31 +936,57 @@ def test_main_window_has_about_action_attribute(qapp):
     window.close()
 
 
-# ─── テスト: 頻出ワードの一覧コピー ──────────────────────────────────────
+# ─── テスト: 頻出ワードのノードクリックコピー ────────────────────────────
 
 
-def test_copy_words_button_copies_filtered_top_n(qapp):
-    """「一覧をコピー」で除外リスト適用後の単語がタブ区切りでコピーされることを確認する。"""
+def test_word_nodes_click_emits_word(qapp):
+    """ノード中心のクリックで word_clicked シグナルが単語を通知することを確認する。"""
+    from matplotlib.backend_bases import MouseEvent
+
+    from comment_analyzer.gui.word_nodes_view import WordNodesView
+
+    view = WordNodesView()
+    view.resize(400, 300)
+    view.update_words((("草", 10),), top_n=5)
+    view.draw()  # 座標変換を確定させる
+
+    received: list[str] = []
+    view.word_clicked.connect(received.append)
+
+    # 最初のノードは原点 (0, 0) に配置される
+    x_disp, y_disp = view._ax.transData.transform((0.0, 0.0))
+    event = MouseEvent("button_press_event", view, x_disp, y_disp, button=1)
+    view._on_click(event)
+
+    assert received == ["草"]
+
+
+def test_word_nodes_click_outside_no_emit(qapp):
+    """ノードの外(描画領域の隅)のクリックでは何も通知しないことを確認する。"""
+    from matplotlib.backend_bases import MouseEvent
+
+    from comment_analyzer.gui.word_nodes_view import WordNodesView
+
+    view = WordNodesView()
+    view.resize(400, 300)
+    view.update_words((("草", 10),), top_n=5)
+    view.draw()
+
+    received: list[str] = []
+    view.word_clicked.connect(received.append)
+
+    event = MouseEvent("button_press_event", view, 1.0, 1.0, button=1)
+    view._on_click(event)
+
+    assert received == []
+
+
+def test_word_node_clicked_copies_to_clipboard(qapp):
+    """ノードクリック時のハンドラが単語をクリップボードにコピーすることを確認する。"""
     from comment_analyzer.gui.main_window import MainWindow
 
     window = MainWindow(settings=AppSettings(), build_session=_fake_build_session)
-    assert "コピー" in window._copy_words_btn.text()
+    window._on_word_node_clicked("草")
 
-    window._exclude_words = frozenset({"w"})
-    window._last_snapshot = Snapshot(word_counts=(("草", 10), ("w", 8), ("配信", 3)))
-    window._on_copy_words()
-
-    assert qapp.clipboard().text() == "草\t10\n配信\t3"
-    window.close()
-
-
-def test_copy_words_empty_keeps_clipboard(qapp):
-    """コピー対象の単語がないときクリップボードを変更しないことを確認する。"""
-    from comment_analyzer.gui.main_window import MainWindow
-
-    window = MainWindow(settings=AppSettings(), build_session=_fake_build_session)
-    qapp.clipboard().setText("既存の内容")
-    window._on_copy_words()  # word_counts は空
-
-    assert qapp.clipboard().text() == "既存の内容"
+    assert qapp.clipboard().text() == "草"
     window.close()

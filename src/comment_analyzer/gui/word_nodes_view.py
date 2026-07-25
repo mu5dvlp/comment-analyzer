@@ -13,6 +13,7 @@ from matplotlib import colormaps
 from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg
 from matplotlib.figure import Figure
 from matplotlib.patches import Circle
+from PySide6.QtCore import Signal
 
 # ノードの最小半径(フォントが読める最小サイズ)
 _MIN_RADIUS = 0.05
@@ -90,7 +91,11 @@ class WordNodesView(FigureCanvasQTAgg):
     update_words(word_counts, top_n) を呼ぶと上位 top_n 語を描画する。
     単語リストと top_n が前回と同じなら再描画をスキップする。
     空なら「コメント待機中...」テキストを表示する。
+    ノードをクリックすると word_clicked シグナルでその単語を通知する。
     """
+
+    # クリックされたノードの単語
+    word_clicked = Signal(str)
 
     def __init__(self) -> None:
         self._fig = Figure(figsize=(5, 4))
@@ -101,10 +106,27 @@ class WordNodesView(FigureCanvasQTAgg):
         # キャッシュ(前回の描画条件を保持して再描画をスキップする)
         self._last_word_counts: tuple[tuple[str, int], ...] = ()
         self._last_top_n: int = -1
+        # 描画中のノード(単語と円パッチ)。クリックのヒットテストに使う
+        self._word_patches: list[tuple[str, Circle]] = []
+        self.mpl_connect("button_press_event", self._on_click)
         self._show_waiting()
+
+    def _on_click(self, event) -> None:
+        """クリック位置に重なるノードを探し、その単語を word_clicked で通知する。
+
+        ノード同士は重ならない配置のため、最初に当たった1件だけを通知する。
+        """
+        if event.inaxes is not self._ax:
+            return
+        for word, circle in self._word_patches:
+            contains, _ = circle.contains(event)
+            if contains:
+                self.word_clicked.emit(word)
+                return
 
     def _show_waiting(self) -> None:
         """コメント待機中メッセージを中央に表示する。"""
+        self._word_patches = []
         self._ax.clear()
         self._ax.set_axis_off()
         self._ax.text(
@@ -148,6 +170,7 @@ class WordNodesView(FigureCanvasQTAgg):
 
     def _render(self, words: list[tuple[str, int]]) -> None:
         """単語リストを円ノードとして描画する。"""
+        self._word_patches = []
         self._ax.clear()
         self._ax.set_aspect("equal")
         self._ax.set_axis_off()
@@ -175,6 +198,7 @@ class WordNodesView(FigureCanvasQTAgg):
                 zorder=2,
             )
             self._ax.add_patch(circle)
+            self._word_patches.append((word, circle))
 
             # フォントサイズは半径に比例(最小6pt)
             font_size = max(6.0, radius * 28)
