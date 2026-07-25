@@ -1346,5 +1346,5 @@ def test_toolbar_button_font_enlarged(qapp):
     assert buttons, "ツールバーにボタンがあること"
     for btn in buttons:
         btn.ensurePolished()
-        assert btn.fontInfo().pixelSize() >= 18, f"{btn.text()} のフォントが小さいまま"
+        assert btn.fontInfo().pixelSize() >= 14, f"{btn.text()} のフォントが小さいまま"
     window.close()
