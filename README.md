@@ -89,7 +89,7 @@ uv run comment-analyzer
 
 ### ツイキャスの ClientID / ClientSecret の取得方法
 
-1. [ツイキャスのデベロッパーページ](https://twitcasting.tv/developer.php) にログインし、「新しいアプリケーションを作成」からアプリを登録(名称は任意、Callback URL は使いません)
+1. [ツイキャスのデベロッパーページ](https://twitcasting.tv/developer.php) にログインし、「新しいアプリケーションを作成」からアプリを登録(名称は任意。Callback URL は本アプリでは使われないため `http://localhost/` などでOK)
 2. 作成したアプリの **ClientID** と **ClientSecret** をコピー
 3. アプリの「設定」画面に貼り付けて保存
 
