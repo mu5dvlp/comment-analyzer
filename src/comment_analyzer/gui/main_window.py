@@ -92,9 +92,14 @@ class WordCountTable(QTableWidget):
     標準ショートカット)で選択行を「単語<TAB>回数」の行形式でコピーする。
     """
 
-    def copy_selection(self) -> None:
-        """選択中の行をクリップボードへコピーする。"""
+    def copy_selection(self, fallback_all: bool = False) -> int:
+        """選択中の行をクリップボードへコピーし、コピーした行数を返す。
+
+        fallback_all=True の場合、未選択なら全行をコピーする。
+        """
         rows = sorted({index.row() for index in self.selectedIndexes()})
+        if not rows and fallback_all:
+            rows = list(range(self.rowCount()))
         lines = []
         for row in rows:
             word_item = self.item(row, 0)
@@ -104,6 +109,7 @@ class WordCountTable(QTableWidget):
             lines.append(f"{word}\t{count}")
         if lines:
             QApplication.clipboard().setText("\n".join(lines))
+        return len(lines)
 
     def keyPressEvent(self, event) -> None:  # type: ignore[override]
         """Ctrl+C で選択行をコピーする。それ以外は既定の動作。"""
@@ -255,6 +261,13 @@ class MainWindow(QMainWindow):
         self._exclude_btn = QPushButton("🚫 除外リスト...")
         self._exclude_btn.clicked.connect(self._on_exclude_words)
         word_ctrl.addWidget(self._exclude_btn)
+
+        self._copy_table_btn = QPushButton("📋 表をコピー")
+        self._copy_table_btn.setToolTip(
+            "右の表の選択行をコピーする(未選択なら全行)。表の上で Ctrl+C も使えます"
+        )
+        self._copy_table_btn.clicked.connect(self._on_copy_table)
+        word_ctrl.addWidget(self._copy_table_btn)
 
         copy_hint = QLabel("ノードをクリックで単語をコピー")
         copy_hint.setStyleSheet("color: #757575;")
@@ -493,6 +506,14 @@ class MainWindow(QMainWindow):
         """頻出ワードのノードクリック時の処理。その単語をクリップボードへコピーする。"""
         QApplication.clipboard().setText(word)
         self.statusBar().showMessage(f"「{word}」をコピーしました", 3000)
+
+    def _on_copy_table(self) -> None:
+        """「表をコピー」ボタン押下時の処理。選択行(未選択なら全行)をコピーする。"""
+        copied = self._word_table.copy_selection(fallback_all=True)
+        if copied == 0:
+            self.statusBar().showMessage("コピーする単語がありません", 3000)
+            return
+        self.statusBar().showMessage(f"頻出ワード {copied} 語をコピーしました", 3000)
 
     def _on_exclude_words(self) -> None:
         """「除外リスト...」ボタン押下時の処理。除外リストエディタを開く。"""

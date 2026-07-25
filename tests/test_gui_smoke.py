@@ -1160,3 +1160,18 @@ def test_exclude_dialog_apply_import_merge_no_duplicates(qapp, tmp_path):
     assert words.count("共通語") == 1
     assert "既存語" in words
     assert "新語" in words
+
+
+def test_copy_table_button_copies_all_when_no_selection(qapp):
+    """「表をコピー」が未選択時に全行をコピーすることを確認する。"""
+    from comment_analyzer.gui.main_window import MainWindow
+
+    window = MainWindow(settings=AppSettings(), build_session=_fake_build_session)
+    window._last_snapshot = Snapshot(word_counts=(("草", 10), ("配信", 3)))
+    window._refresh_word_views()
+
+    window._word_table.clearSelection()
+    window._on_copy_table()
+
+    assert qapp.clipboard().text() == "草\t10\n配信\t3"
+    window.close()
