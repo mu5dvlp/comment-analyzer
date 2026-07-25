@@ -130,6 +130,11 @@ class DictionarySentimentAnalyzer(SentimentAnalyzer):
             word: score for word, score in self._dict.items() if _is_symbol_entry(word)
         }
 
+    @property
+    def tokenizer(self) -> JanomeTokenizer:
+        """この分析器と同じ語彙調整済みのトークナイザ(形態素解析タブ用)。"""
+        return self._tokenizer
+
     def analyze(self, text: str) -> SentimentScore:
         """テキストの感情極性を判定する。
 

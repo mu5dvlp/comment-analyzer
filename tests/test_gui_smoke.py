@@ -1422,3 +1422,127 @@ def test_analysis_view_score_column_hit_and_neutral(qapp):
     score_item_1 = view._token_table.item(1, 3)
     assert score_item_1 is not None, "1行目スコアセルが存在しない"
     assert score_item_1.text() == "-", f"1行目スコアが期待値と異なる: {score_item_1.text()!r}"
+
+
+# ─── テスト: _reevaluate_feed ────────────────────────────────────────────
+
+
+class AlwaysNegativeAnalyzer(SentimentAnalyzer):
+    """常に NEGATIVE を返すフェイク分析器。"""
+
+    def analyze(self, text: str) -> SentimentScore:
+        return SentimentScore(sentiment=Sentiment.NEGATIVE, score=-1.0)
+
+
+def test_reevaluate_feed_updates_sentiment_and_color(qapp):
+    """_reevaluate_feed 後に全行の sentiment が NEGATIVE になり背景色が #ffebee になること。"""
+    from PySide6.QtCore import Qt
+    from PySide6.QtGui import QColor
+
+    from comment_analyzer.gui.main_window import MainWindow
+
+    window = MainWindow(settings=AppSettings(), build_session=_fake_build_session)
+
+    # フィードに複数件入れる(FakeAnalyzer は POSITIVE を返す)
+    snapshot = Snapshot(
+        recent=(
+            _make_analyzed("3", "テスト3"),
+            _make_analyzed("2", "テスト2"),
+            _make_analyzed("1", "テスト1"),
+        )
+    )
+    window._update_feed(snapshot)
+    assert window._feed.count() == 3
+
+    # 常に NEGATIVE を返す分析器で再評価する
+    window._reevaluate_feed(AlwaysNegativeAnalyzer())
+
+    expected_bg = QColor("#ffebee")
+    for i in range(window._feed.count()):
+        item = window._feed.item(i)
+        assert item is not None
+
+        # UserRole の AnalyzedComment の sentiment が NEGATIVE になっていること
+        ac = item.data(Qt.ItemDataRole.UserRole)
+        assert isinstance(ac, AnalyzedComment)
+        assert ac.score.sentiment == Sentiment.NEGATIVE, f"行{i}の sentiment が NEGATIVE でない"
+
+        # 背景色が #ffebee になっていること
+        bg = item.background().color()
+        assert bg == expected_bg, f"行{i}の背景色が期待値と異なる: {bg.name()}"
+
+    window.close()
+
+
+# ─── テスト: _on_dict_updated ────────────────────────────────────────────
+
+
+class FakeSession:
+    """replace_analyzer の呼び出しを記録するフェイクセッション。"""
+
+    def __init__(self) -> None:
+        self.replaced_analyzers: list[SentimentAnalyzer] = []
+
+    def replace_analyzer(self, analyzer: SentimentAnalyzer) -> None:
+        self.replaced_analyzers.append(analyzer)
+
+
+def test_on_dict_updated_calls_replace_analyzer_and_reevaluates(qapp):
+    """_on_dict_updated が replace_analyzer を呼び、フィードが再評価されることを確認する。"""
+    from PySide6.QtCore import Qt
+    from PySide6.QtGui import QColor
+
+    from comment_analyzer.gui.main_window import MainWindow
+
+    neg_analyzer = AlwaysNegativeAnalyzer()
+    fake_tokenizer = FakeTokenizer()
+
+    def build_tools():
+        return neg_analyzer, fake_tokenizer
+
+    window = MainWindow(
+        settings=AppSettings(),
+        build_session=_fake_build_session,
+        build_analysis_tools=build_tools,
+    )
+
+    # フィードに件を追加しておく
+    snapshot = Snapshot(recent=(_make_analyzed("a1", "テスト"),))
+    window._update_feed(snapshot)
+
+    # フェイクセッションをセットして replace_analyzer の呼び出しを記録する
+    fake_session = FakeSession()
+    window._session = fake_session  # type: ignore[assignment]
+
+    # 辞書更新処理を呼ぶ
+    window._on_dict_updated()
+
+    # replace_analyzer が呼ばれ、引数が neg_analyzer であること
+    assert len(fake_session.replaced_analyzers) == 1
+    assert fake_session.replaced_analyzers[0] is neg_analyzer
+
+    # フィードが再評価されて NEGATIVE になっていること
+    item = window._feed.item(0)
+    assert item is not None
+    ac = item.data(Qt.ItemDataRole.UserRole)
+    assert isinstance(ac, AnalyzedComment)
+    assert ac.score.sentiment == Sentiment.NEGATIVE
+
+    # 背景色が #ffebee になっていること
+    assert item.background().color() == QColor("#ffebee")
+
+    window.close()
+
+
+def test_on_dict_updated_no_crash_when_build_tools_is_none(qapp):
+    """build_analysis_tools=None で _on_dict_updated() を呼んでもクラッシュしないことを確認する。"""
+    from comment_analyzer.gui.main_window import MainWindow
+
+    window = MainWindow(
+        settings=AppSettings(),
+        build_session=_fake_build_session,
+        build_analysis_tools=None,
+    )
+    # クラッシュしないこと
+    window._on_dict_updated()
+    window.close()

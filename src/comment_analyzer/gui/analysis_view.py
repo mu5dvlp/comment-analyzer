@@ -68,6 +68,10 @@ class AnalysisDetailView(QWidget):
         self._token_table.horizontalHeader().setStretchLastSection(True)
         layout.addWidget(self._token_table, 1)
 
+    def set_tokenizer(self, tokenizer: Tokenizer | None) -> None:
+        """トークナイザを差し替える(辞書変更の即時反映用)。"""
+        self._tokenizer = tokenizer
+
     def show_analyzed(self, ac: AnalyzedComment | None) -> None:
         """選択コメントの解析詳細を表示する。
 

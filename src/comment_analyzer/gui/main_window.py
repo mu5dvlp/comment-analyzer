@@ -43,8 +43,8 @@ from comment_analyzer.config.settings import (
     AppSettings,
 )
 from comment_analyzer.core.pipeline import AnalysisSession
-from comment_analyzer.domain.interfaces import Tokenizer
-from comment_analyzer.domain.models import Sentiment, Snapshot
+from comment_analyzer.domain.interfaces import SentimentAnalyzer, Tokenizer
+from comment_analyzer.domain.models import AnalyzedComment, Sentiment, Snapshot
 from comment_analyzer.gui.about_dialog import AboutDialog
 from comment_analyzer.gui.analysis_view import AnalysisDetailView
 from comment_analyzer.gui.charts import SentimentIndexChart, TimelineChart
@@ -132,6 +132,9 @@ class MainWindow(QMainWindow):
         具象実装(sources/nlp)への依存はここに集約される。
     tokenizer:
         形態素解析タブで使うトークナイザ。None のとき形態素解析タブのトークン表は空。
+    build_analysis_tools:
+        SentimentAnalyzer とトークナイザのペアを返すファクトリ。辞書エディタ保存後に
+        呼び出して分析器を即時差し替えるために使う。None の場合は即時反映機能を無効にする。
     """
 
     def __init__(
@@ -139,12 +142,15 @@ class MainWindow(QMainWindow):
         settings: AppSettings,
         build_session: Callable[[AppSettings], AnalysisSession],
         tokenizer: Tokenizer | None = None,
+        build_analysis_tools: Callable[[], tuple[SentimentAnalyzer, Tokenizer]] | None = None,
     ) -> None:
         super().__init__()
         self._settings = settings
         self._build_session = build_session
         self._tokenizer = tokenizer
+        self._build_analysis_tools = build_analysis_tools
         self._worker: AnalysisWorker | None = None
+        self._session: AnalysisSession | None = None
         self._last_snapshot: Snapshot = Snapshot()
         self._exclude_words: frozenset[str] = frozenset(load_exclude_words())
         # フィードに表示済みの最新コメント ID(新着判定用)
@@ -449,6 +455,8 @@ class MainWindow(QMainWindow):
             QMessageBox.warning(self, "エラー", f"セッションの構築に失敗しました:\n{exc}")
             return
 
+        self._session = session
+
         # ワーカーを起動
         self._worker = AnalysisWorker(session)
         self._worker.snapshot_ready.connect(self._on_snapshot)
@@ -487,6 +495,7 @@ class MainWindow(QMainWindow):
         if self._worker is not None:
             self._worker.wait(5000)  # 最大5秒待機
             self._worker = None
+        self._session = None
 
     def _set_stopped_ui(self) -> None:
         """UI を停止状態に戻す。"""
@@ -506,11 +515,54 @@ class MainWindow(QMainWindow):
     def _on_dict(self) -> None:
         """「辞書」アクション実行時の処理。ユーザー辞書エディタを開く。"""
         dialog = UserDictDialog(parent=self)
-        dialog.exec()
+        if dialog.exec():
+            self._on_dict_updated()
 
     def _on_about(self) -> None:
         """「情報」アクション実行時の処理。About ダイアログを開く。"""
         AboutDialog(parent=self).exec()
+
+    def _on_dict_updated(self) -> None:
+        """辞書エディタ保存後の処理。分析器を作り直して即時反映する。
+
+        - 実行中セッションの分析器を差し替え(以降の新着コメントに適用)
+        - フィード表示中のコメントを新しい辞書で再評価(色・判定を更新)
+        - 形態素解析タブのトークナイザを更新
+        集計済みの指標・推移グラフの過去分は再計算しない(新着から反映)。
+        """
+        if self._build_analysis_tools is None:
+            return
+        analyzer, tokenizer = self._build_analysis_tools()
+        if self._session is not None:
+            self._session.replace_analyzer(analyzer)
+        self._analysis_view.set_tokenizer(tokenizer)
+        self._reevaluate_feed(analyzer)
+        # 形態素解析タブの表示中コメントも更新
+        self._on_feed_selection_changed(self._feed.currentItem(), None)
+        self.statusBar().showMessage("辞書を再読み込みし、表示中のコメントを再評価しました", 5000)
+
+    def _apply_sentiment_background(self, item: QListWidgetItem, sentiment: Sentiment) -> None:
+        """感情極性に応じてリストアイテムの背景色を設定する。"""
+        if sentiment == Sentiment.POSITIVE:
+            item.setBackground(_COLOR_POSITIVE)
+        elif sentiment == Sentiment.NEGATIVE:
+            item.setBackground(_COLOR_NEGATIVE)
+        else:
+            item.setBackground(_COLOR_NEUTRAL)
+
+    def _reevaluate_feed(self, analyzer: SentimentAnalyzer) -> None:
+        """フィードの全行を新しい分析器で再評価し、AnalyzedComment と背景色を更新する。"""
+        for i in range(self._feed.count()):
+            item = self._feed.item(i)
+            if item is None:
+                continue
+            ac: AnalyzedComment | None = item.data(Qt.ItemDataRole.UserRole)
+            if ac is None:
+                continue
+            new_score = analyzer.analyze(ac.comment.text)
+            new_ac = AnalyzedComment(comment=ac.comment, score=new_score)
+            item.setData(Qt.ItemDataRole.UserRole, new_ac)
+            self._apply_sentiment_background(item, new_score.sentiment)
 
     def _on_word_node_clicked(self, word: str) -> None:
         """頻出ワードのノードクリック・行のコピーボタン押下時の処理。
@@ -638,13 +690,7 @@ class MainWindow(QMainWindow):
         for ac in reversed(to_add):
             item = QListWidgetItem(f"{ac.comment.author_name}: {ac.comment.text}")
             item.setData(Qt.ItemDataRole.UserRole, ac)
-            sentiment = ac.score.sentiment
-            if sentiment == Sentiment.POSITIVE:
-                item.setBackground(_COLOR_POSITIVE)
-            elif sentiment == Sentiment.NEGATIVE:
-                item.setBackground(_COLOR_NEGATIVE)
-            else:
-                item.setBackground(_COLOR_NEUTRAL)
+            self._apply_sentiment_background(item, ac.score.sentiment)
             self._feed.insertItem(0, item)
 
         # 最大行数を超えた古い行を削除

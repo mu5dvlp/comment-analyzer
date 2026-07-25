@@ -41,6 +41,16 @@ class AnalysisSession:
             analyzed_list.append(analyzed)
         return analyzed_list
 
+    def replace_analyzer(self, analyzer: SentimentAnalyzer) -> None:
+        """感情分析器を差し替える(辞書変更の即時反映用)。
+
+        ワーカースレッドが poll() 中でも安全なように、構築済みの分析器を
+        属性代入で丸ごと差し替える(CPython の属性代入はアトミック)。
+        以降の poll() から新しい分析器が使われる。集計済みの過去データは
+        再計算しない。
+        """
+        self._analyzer = analyzer
+
     @property
     def poll_interval(self) -> float:
         return self._source.poll_interval

@@ -71,15 +71,28 @@ def main() -> None:
             aggregator=aggregator,
         )
 
-    # ─── メインウィンドウ ──────────────────────────────────────────────────
-    # 具象実装(nlp)はここだけでインポートする
-    from comment_analyzer.config.user_dict import load_user_dict
-    from comment_analyzer.gui.main_window import MainWindow
-    from comment_analyzer.nlp.analyzer import build_dict_aware_tokenizer, load_builtin_scores
+    # ─── build_analysis_tools ファクトリ ──────────────────────────────────
+    # 辞書(内蔵+ユーザー)を読み込んだ分析器と、同じ語彙のトークナイザを返す。
+    # 辞書エディタ保存後にも呼び出し、セッション・フィード・形態素解析タブを即時更新する。
+    def build_analysis_tools():
+        """辞書(内蔵+ユーザー)を読み込んだ分析器と、同じ語彙のトークナイザを返す。"""
+        from comment_analyzer.config.user_dict import load_user_dict
+        from comment_analyzer.nlp.analyzer import DictionarySentimentAnalyzer
 
-    # 形態素解析タブの表示も分析と同じ分割になるよう、辞書語を組み込んだトークナイザを使う
-    view_tokenizer = build_dict_aware_tokenizer({**load_builtin_scores(), **load_user_dict()})
-    window = MainWindow(settings=settings, build_session=build_session, tokenizer=view_tokenizer)
+        analyzer = DictionarySentimentAnalyzer(extra_scores=load_user_dict())
+        return analyzer, analyzer.tokenizer
+
+    # ─── メインウィンドウ ──────────────────────────────────────────────────
+    from comment_analyzer.gui.main_window import MainWindow
+
+    # 初期トークナイザは build_analysis_tools を1回呼んで取得する(Janome 構築の重複を避ける)
+    _, view_tokenizer = build_analysis_tools()
+    window = MainWindow(
+        settings=settings,
+        build_session=build_session,
+        tokenizer=view_tokenizer,
+        build_analysis_tools=build_analysis_tools,
+    )
     window.show()
 
     sys.exit(app.exec())

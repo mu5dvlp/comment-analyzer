@@ -68,7 +68,11 @@ MainWindow  →  フィード / SentimentIndexChart / WordNodesView / TimelineCh
 - `sentiment_dict.json`: `{"単語": スコア}`(-1.0〜1.0、正=ポジ)のフラットJSON、400語超。**オリジナル作成。既存極性辞書のコピー禁止**。動詞・形容詞は基本形で登録(base_form照合のため)
 - ユーザー辞書: `DictionarySentimentAnalyzer(extra_scores=...)` で内蔵辞書の上に重ねる。
   同じ単語は追加分が優先。実体は `config/user_dict.py` が管理する設定ディレクトリの
-  `user_dict.json`(同形式)で、GUIの辞書エディタから編集し、次回セッション構築時に反映
+  `user_dict.json`(同形式)で、GUIの辞書エディタから編集する。
+  **保存時に即時反映**: main.py 注入の `build_analysis_tools` で分析器を作り直し、
+  実行中セッションは `AnalysisSession.replace_analyzer`(属性代入=アトミック)で差し替え、
+  フィード表示中のコメントは `MainWindow._reevaluate_feed` で再評価する。
+  集計済み(指標・タイムライン)の過去分は再計算しない(新着から反映)
 - `analyzer.py`: `DictionarySentimentAnalyzer`
   - base_form → surface の順で辞書照合。合計スコアの符号で POSITIVE / NEGATIVE / NEUTRAL
   - 否定処理: ヒット語の直後2トークン以内の「ない/ぬ/ん(助動詞)」でスコアを**反転して半減**

@@ -68,3 +68,39 @@ def test_session_lifecycle_and_poll():
 
     session.stop()
     assert source.closed
+
+
+class AlwaysNegativeAnalyzer(SentimentAnalyzer):
+    """常に NEGATIVE を返すフェイク分析器。"""
+
+    def analyze(self, text: str) -> SentimentScore:
+        return SentimentScore(sentiment=Sentiment.NEGATIVE, score=-1.0)
+
+
+def test_replace_analyzer_takes_effect_on_next_poll():
+    """replace_analyzer 後の poll() で新しい分析器が使われることを確認する。
+
+    差し替え前は FakeAnalyzer(「好き」を含む場合のみ POSITIVE)を使い、
+    差し替え後は AlwaysNegativeAnalyzer(常に NEGATIVE)に切り替えて、
+    以降の poll() から新しい分析器が適用されることを検証する。
+    """
+    # 差し替え前のコメント: 「好きです」→ POSITIVE
+    source = FakeSource(
+        [
+            [make_comment("好きです")],
+            [make_comment("最高です")],
+        ]
+    )
+    session = AnalysisSession(source, FakeAnalyzer(), FakeExtractor(), CommentAggregator())
+    session.start()
+
+    results_before = session.poll()
+    assert results_before[0].score.sentiment == Sentiment.POSITIVE, "差し替え前は POSITIVE のはず"
+
+    # 分析器を差し替える
+    session.replace_analyzer(AlwaysNegativeAnalyzer())
+
+    # 差し替え後のコメント: 「最高です」は FakeAnalyzer なら NEUTRAL だが、
+    # AlwaysNegativeAnalyzer に替えたので NEGATIVE になるはず
+    results_after = session.poll()
+    assert results_after[0].score.sentiment == Sentiment.NEGATIVE, "差し替え後は NEGATIVE のはず"
