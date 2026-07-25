@@ -99,6 +99,10 @@ MainWindow  →  フィード / SentimentIndexChart / WordNodesView / TimelineCh
 - `settings_dialog.py`: APIキー(パスワード表示)・デフォルトURL・取得元の編集
 - `dict_dialog.py`: ユーザー辞書エディタ(単語+スコアのテーブル編集、ツールバー「📖 辞書」から起動)
 - `exclude_dialog.py`: 頻出ワード除外リストエディタ(頻出ワードタブの「🚫 除外リスト...」から起動。OK で保存し即時再描画)
+- 両エディタとも保存形式と同じJSONでエクスポート/インポート可。インポートは「上書き」と
+  「追加」(辞書は同語ならインポート側優先、除外リストは未登録のみ末尾追加)の2モードで、
+  エディタに取り込むだけ・確定は OK 時。中核ロジックは `_export_to` / `_apply_import` に分離
+  (ファイルダイアログなしでテスト可能)
 - `about_dialog.py`: About ダイアログ(ツールバー「ℹ️ 情報」から起動)。バージョンは `__init__.py` の
   `__version__` を表示。**リリース時は pyproject.toml と `__version__` の両方を上げる**こと
   (ずれると test_version.py が落ちる)

@@ -6,14 +6,17 @@ JSON ファイルに保存する。
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 from PySide6.QtWidgets import (
     QDialog,
     QDialogButtonBox,
     QDoubleSpinBox,
+    QFileDialog,
     QHBoxLayout,
     QLabel,
+    QMessageBox,
     QPushButton,
     QTableWidget,
     QTableWidgetItem,
@@ -79,6 +82,15 @@ class UserDictDialog(QDialog):
         btn_row.addWidget(del_btn)
 
         btn_row.addStretch()
+
+        self._import_btn = QPushButton("📥 インポート...")
+        self._import_btn.clicked.connect(self._on_import)
+        btn_row.addWidget(self._import_btn)
+
+        self._export_btn = QPushButton("📤 エクスポート...")
+        self._export_btn.clicked.connect(self._on_export)
+        btn_row.addWidget(self._export_btn)
+
         layout.addLayout(btn_row)
 
         # OK / キャンセル
@@ -125,10 +137,10 @@ class UserDictDialog(QDialog):
         for row in selected:
             self._table.removeRow(row)
 
-    def _on_accept(self) -> None:
-        """OK ボタン押下時に辞書を保存してダイアログを閉じる。
+    def _collect_entries(self) -> dict[str, float]:
+        """テーブルの現在の内容を辞書として収集する。
 
-        空の単語はスキップし、重複単語は後の行を優先する。
+        空単語はスキップし、重複単語は後の行を優先する。
         """
         entries: dict[str, float] = {}
         for row in range(self._table.rowCount()):
@@ -139,6 +151,113 @@ class UserDictDialog(QDialog):
             spin = self._table.cellWidget(row, 1)
             score = spin.value() if spin is not None else 0.0
             entries[word] = score
+        return entries
 
-        save_user_dict(entries, self._path)
+    def _on_accept(self) -> None:
+        """OK ボタン押下時に辞書を保存してダイアログを閉じる。
+
+        空の単語はスキップし、重複単語は後の行を優先する。
+        """
+        save_user_dict(self._collect_entries(), self._path)
         self.accept()
+
+    def _export_to(self, path: Path) -> None:
+        """現在のエディタ内容を指定パスに書き出す。
+
+        Parameters
+        ----------
+        path:
+            書き出し先のファイルパス。
+        """
+        save_user_dict(self._collect_entries(), path)
+
+    def _on_export(self) -> None:
+        """エクスポートボタン押下時の処理。ファイル選択ダイアログを表示して書き出す。"""
+        path, _ = QFileDialog.getSaveFileName(
+            self,
+            "エクスポート先を選択",
+            str(Path.home() / "user_dict.json"),
+            "JSONファイル (*.json)",
+        )
+        if not path:
+            return
+        self._export_to(Path(path))
+        count = len(self._collect_entries())
+        QMessageBox.information(self, "エクスポート完了", f"{count} 語をエクスポートしました。")
+
+    def _apply_import(self, entries: dict[str, float], mode: str) -> None:
+        """インポートしたエントリをエディタに適用する。
+
+        Parameters
+        ----------
+        entries:
+            インポートするエントリ。
+        mode:
+            ``"overwrite"`` の場合は現在の内容を置き換える。
+            ``"merge"`` の場合は現在の内容にマージし、同じ単語はインポート側を優先する。
+        """
+        if mode == "overwrite":
+            merged = dict(entries)
+        else:
+            merged = self._collect_entries()
+            merged.update(entries)
+
+        self._table.setRowCount(0)
+        for word in sorted(merged):
+            self._append_row(word, merged[word])
+
+    def _on_import(self) -> None:
+        """インポートボタン押下時の処理。ファイル選択・検証・モード選択を行いエディタに反映する。"""
+        path_str, _ = QFileDialog.getOpenFileName(
+            self,
+            "インポートするファイルを選択",
+            str(Path.home()),
+            "JSONファイル (*.json)",
+        )
+        if not path_str:
+            return
+
+        path = Path(path_str)
+        try:
+            raw = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            QMessageBox.warning(
+                self,
+                "読み込みエラー",
+                "ファイルを読み込めませんでした(JSONとして解釈できません)。",
+            )
+            return
+
+        if not isinstance(raw, dict):
+            QMessageBox.warning(
+                self,
+                "形式エラー",
+                "形式が不正です(単語とスコアのJSONオブジェクトではありません)。",
+            )
+            return
+
+        entries = load_user_dict(path)
+        if not entries:
+            QMessageBox.warning(self, "エントリなし", "有効なエントリがありませんでした。")
+            return
+
+        # モード選択ダイアログ
+        msg = QMessageBox(self)
+        msg.setWindowTitle("インポート方法の選択")
+        msg.setText("インポート方法を選んでください。")
+        msg.setInformativeText(
+            "上書き: 現在の内容を読み込んだ内容で置き換えます。\n"
+            "追加: 現在の内容に読み込んだ内容を足します(同じ単語は読み込んだ側を優先)。\n\n"
+            "取り込んだ内容は OK を押すと保存されます。"
+        )
+        overwrite_btn = msg.addButton("上書き", QMessageBox.ButtonRole.AcceptRole)
+        merge_btn = msg.addButton("追加", QMessageBox.ButtonRole.AcceptRole)
+        msg.addButton(QMessageBox.StandardButton.Cancel)
+        msg.exec()
+
+        clicked = msg.clickedButton()
+        if clicked is overwrite_btn:
+            self._apply_import(entries, "overwrite")
+        elif clicked is merge_btn:
+            self._apply_import(entries, "merge")
+        # Cancel の場合は何もしない

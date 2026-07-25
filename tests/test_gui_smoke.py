@@ -1023,3 +1023,140 @@ def test_word_table_copy_selection(qapp):
 
     assert qapp.clipboard().text() == "草\t10\n配信\t3"
     window.close()
+
+
+# ─── テスト: UserDictDialog エクスポート/インポート ──────────────────────────
+
+
+def test_user_dict_dialog_export_to(qapp, tmp_path):
+    """_export_to で書き出したファイルが load_user_dict で読み戻せて内容が一致することを確認する。
+
+    QFileDialog/QMessageBox は呼ばず中核メソッドを直接呼ぶ。
+    """
+    import json
+
+    from comment_analyzer.config.user_dict import load_user_dict
+    from comment_analyzer.gui.dict_dialog import UserDictDialog
+
+    dict_file = tmp_path / "user_dict.json"
+    dict_file.write_text(json.dumps({"すごい": 0.8, "ひどい": -0.7}), encoding="utf-8")
+
+    dialog = UserDictDialog(path=dict_file)
+
+    export_file = tmp_path / "exported_dict.json"
+    dialog._export_to(export_file)
+
+    loaded = load_user_dict(export_file)
+    assert loaded == {"すごい": 0.8, "ひどい": -0.7}
+
+
+def test_user_dict_dialog_apply_import_overwrite(qapp, tmp_path):
+    """_apply_import(…, "overwrite") でテーブルが置き換わることを確認する。"""
+    import json
+
+    from comment_analyzer.gui.dict_dialog import UserDictDialog
+
+    dict_file = tmp_path / "user_dict.json"
+    dict_file.write_text(json.dumps({"元の語": 0.5}), encoding="utf-8")
+
+    dialog = UserDictDialog(path=dict_file)
+    assert dialog._table.rowCount() == 1
+
+    import_entries = {"新語A": 0.9, "新語B": -0.3}
+    dialog._apply_import(import_entries, "overwrite")
+
+    # テーブルが上書きされ、元の語は消えていること
+    words = {dialog._table.item(r, 0).text() for r in range(dialog._table.rowCount())}
+    assert words == {"新語A", "新語B"}
+    assert "元の語" not in words
+
+
+def test_user_dict_dialog_apply_import_merge(qapp, tmp_path):
+    """merge モードで既存+追加、同一単語はインポート側のスコアになることを確認する。"""
+    import json
+
+    from comment_analyzer.gui.dict_dialog import UserDictDialog
+
+    dict_file = tmp_path / "user_dict.json"
+    dict_file.write_text(json.dumps({"既存語": 0.5, "共通語": 0.3}), encoding="utf-8")
+
+    dialog = UserDictDialog(path=dict_file)
+
+    import_entries = {"新語": 0.8, "共通語": -0.9}
+    dialog._apply_import(import_entries, "merge")
+
+    words_map: dict[str, float] = {}
+    for r in range(dialog._table.rowCount()):
+        word = dialog._table.item(r, 0).text()
+        spin = dialog._table.cellWidget(r, 1)
+        words_map[word] = spin.value()
+
+    assert "既存語" in words_map
+    assert "新語" in words_map
+    assert "共通語" in words_map
+    # 共通語はインポート側のスコアが優先される
+    assert abs(words_map["共通語"] - (-0.9)) < 1e-9
+
+
+# ─── テスト: ExcludeWordsDialog エクスポート/インポート ──────────────────────
+
+
+def test_exclude_dialog_export_to(qapp, tmp_path):
+    """_export_to で書き出したファイルを load_exclude_words で読み戻して内容一致を確認する。
+
+    QFileDialog/QMessageBox は呼ばず中核メソッドを直接呼ぶ。
+    """
+    import json
+
+    from comment_analyzer.config.exclude_words import load_exclude_words
+    from comment_analyzer.gui.exclude_dialog import ExcludeWordsDialog
+
+    path = tmp_path / "exclude_words.json"
+    path.write_text(json.dumps(["草", "w", "ｗ"]), encoding="utf-8")
+
+    dialog = ExcludeWordsDialog(path=path)
+
+    export_file = tmp_path / "exported_exclude.json"
+    dialog._export_to(export_file)
+
+    loaded = load_exclude_words(export_file)
+    assert set(loaded) == {"草", "w", "ｗ"}
+
+
+def test_exclude_dialog_apply_import_overwrite(qapp, tmp_path):
+    """_apply_import(…, "overwrite") でリストが置き換わることを確認する。"""
+    import json
+
+    from comment_analyzer.gui.exclude_dialog import ExcludeWordsDialog
+
+    path = tmp_path / "exclude_words.json"
+    path.write_text(json.dumps(["元の語"]), encoding="utf-8")
+
+    dialog = ExcludeWordsDialog(path=path)
+    assert dialog._list.count() == 1
+
+    dialog._apply_import(["新語A", "新語B"], "overwrite")
+
+    words = {dialog._list.item(i).text() for i in range(dialog._list.count())}
+    assert words == {"新語A", "新語B"}
+    assert "元の語" not in words
+
+
+def test_exclude_dialog_apply_import_merge_no_duplicates(qapp, tmp_path):
+    """_apply_import(…, "merge") で重複なし追加になることを確認する。"""
+    import json
+
+    from comment_analyzer.gui.exclude_dialog import ExcludeWordsDialog
+
+    path = tmp_path / "exclude_words.json"
+    path.write_text(json.dumps(["既存語", "共通語"]), encoding="utf-8")
+
+    dialog = ExcludeWordsDialog(path=path)
+
+    dialog._apply_import(["共通語", "新語"], "merge")
+
+    words = [dialog._list.item(i).text() for i in range(dialog._list.count())]
+    # 共通語は重複せず1件のみ
+    assert words.count("共通語") == 1
+    assert "既存語" in words
+    assert "新語" in words
