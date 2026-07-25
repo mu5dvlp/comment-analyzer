@@ -22,6 +22,9 @@ _COLOR_NEUTRAL = "#9e9e9e"
 # セグメントにラベルを表示する最小幅(割合)
 _LABEL_MIN_PCT = 0.08
 
+# 積み上げ棒グラフの上側余白(最大合計値に掛ける倍率)
+_STACKED_Y_HEADROOM = 1.15
+
 
 class SentimentIndexChart(FigureCanvasQTAgg):
     """全ユーザー平均のポジ/中立/ネガ指標を1本の水平積み上げバーで表示するチャート。
@@ -285,6 +288,11 @@ class TimelineChart(FigureCanvasQTAgg):
         self._ax.bar(xs, pos_vals, bottom=pos_bottom, color=_COLOR_POSITIVE, label="ポジティブ")
         self._ax.bar(xs, neu_vals, bottom=neu_bottom, color=_COLOR_NEUTRAL, label="中立")
         self._ax.bar(xs, neg_vals, bottom=neg_bottom, color=_COLOR_NEGATIVE, label="ネガティブ")
+
+        # 棒グラフは下端0に吸着し上側の自動マージンが狭いため、最大値が上端に
+        # 張り付かないよう明示的に余白を確保する(凡例との重なり回避も兼ねる)
+        max_total = max(b.total for b in timeline)
+        self._ax.set_ylim(0, max(max_total, 1) * _STACKED_Y_HEADROOM)
 
         self._ax.legend(fontsize=7, loc="upper right")
         self._set_xticks(xs, labels)

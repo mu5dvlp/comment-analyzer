@@ -611,6 +611,26 @@ def test_timeline_chart_set_mode_stacked_no_crash(qapp):
     chart.set_mode("total")  # 戻せること
 
 
+def test_timeline_chart_stacked_top_headroom(qapp):
+    """積み上げモードで最大合計値の上に余白が確保されることを確認する。"""
+    from comment_analyzer.gui.charts import TimelineChart
+
+    chart = TimelineChart()
+    now = datetime.now(tz=timezone.utc)
+    snapshot = Snapshot(
+        total_comments=13,
+        timeline=(
+            TimelineBucket(start=now, positive=5, neutral=3, negative=2),  # 合計10
+            TimelineBucket(start=now, positive=1, neutral=1, negative=1),
+        ),
+    )
+    chart.set_mode("stacked")
+    chart.update_snapshot(snapshot)
+
+    ymax = chart._ax.get_ylim()[1]
+    assert ymax >= 10 * 1.1, "最大合計10に対して上側に10%以上の余白があること"
+
+
 # ─── テスト: filter_word_counts 純関数 ───────────────────────────────────
 
 
