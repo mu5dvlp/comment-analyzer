@@ -611,6 +611,175 @@ def test_timeline_chart_set_mode_stacked_no_crash(qapp):
     chart.set_mode("total")  # 戻せること
 
 
+# ─── テスト: filter_word_counts 純関数 ───────────────────────────────────
+
+
+def test_filter_word_counts_no_excluded():
+    """excluded が空の場合はそのまま返す。"""
+    from comment_analyzer.gui.main_window import filter_word_counts
+
+    wc = (("草", 10), ("w", 5), ("配信", 3))
+    assert filter_word_counts(wc, frozenset()) is wc
+
+
+def test_filter_word_counts_with_excluded():
+    """excluded に含まれる単語が除去される。"""
+    from comment_analyzer.gui.main_window import filter_word_counts
+
+    wc = (("草", 10), ("w", 5), ("配信", 3))
+    result = filter_word_counts(wc, frozenset({"草", "w"}))
+    assert result == (("配信", 3),)
+
+
+def test_filter_word_counts_all_excluded():
+    """全単語が除外された場合は空タプルを返す。"""
+    from comment_analyzer.gui.main_window import filter_word_counts
+
+    wc = (("草", 10), ("w", 5))
+    result = filter_word_counts(wc, frozenset({"草", "w"}))
+    assert result == ()
+
+
+def test_filter_word_counts_empty_input():
+    """入力が空でも正常に動作する。"""
+    from comment_analyzer.gui.main_window import filter_word_counts
+
+    result = filter_word_counts((), frozenset({"草"}))
+    assert result == ()
+
+
+# ─── テスト: ExcludeWordsDialog ──────────────────────────────────────────
+
+
+def test_exclude_dialog_builds(qapp, tmp_path):
+    """ExcludeWordsDialog が構築できることを確認する。"""
+    import json
+
+    from comment_analyzer.gui.exclude_dialog import ExcludeWordsDialog
+
+    path = tmp_path / "exclude_words.json"
+    path.write_text(json.dumps(["草", "w"]), encoding="utf-8")
+
+    dialog = ExcludeWordsDialog(path=path)
+    assert dialog is not None
+
+
+def test_exclude_dialog_loads_existing_words(qapp, tmp_path):
+    """既存ファイルの単語がリストに表示される(ソート済み)。"""
+    import json
+
+    from comment_analyzer.gui.exclude_dialog import ExcludeWordsDialog
+
+    path = tmp_path / "exclude_words.json"
+    path.write_text(json.dumps(["草", "w", "ｗ"]), encoding="utf-8")
+
+    dialog = ExcludeWordsDialog(path=path)
+    count = dialog._list.count()
+    assert count == 3
+    words = {dialog._list.item(i).text() for i in range(count)}
+    assert words == {"草", "w", "ｗ"}
+
+
+def test_exclude_dialog_add_word(qapp, tmp_path):
+    """入力欄 + 追加ボタンで単語が追加される。"""
+    from comment_analyzer.gui.exclude_dialog import ExcludeWordsDialog
+
+    path = tmp_path / "exclude_words.json"
+    dialog = ExcludeWordsDialog(path=path)
+    assert dialog._list.count() == 0
+
+    dialog._input_edit.setText("草")
+    dialog._add_btn.click()
+
+    assert dialog._list.count() == 1
+    assert dialog._list.item(0).text() == "草"
+    # 追加後は入力欄がクリアされる
+    assert dialog._input_edit.text() == ""
+
+
+def test_exclude_dialog_add_word_duplicate_ignored(qapp, tmp_path):
+    """既にリストにある単語を追加しようとしても無視される。"""
+    from comment_analyzer.gui.exclude_dialog import ExcludeWordsDialog
+
+    path = tmp_path / "exclude_words.json"
+    dialog = ExcludeWordsDialog(path=path)
+
+    dialog._input_edit.setText("草")
+    dialog._add_btn.click()
+    dialog._input_edit.setText("草")
+    dialog._add_btn.click()
+
+    assert dialog._list.count() == 1
+
+
+def test_exclude_dialog_delete_selected(qapp, tmp_path):
+    """選択中の単語が削除される。"""
+    import json
+
+    from comment_analyzer.gui.exclude_dialog import ExcludeWordsDialog
+
+    path = tmp_path / "exclude_words.json"
+    path.write_text(json.dumps(["草", "w"]), encoding="utf-8")
+
+    dialog = ExcludeWordsDialog(path=path)
+    # 1行目を選択して削除
+    dialog._list.item(0).setSelected(True)
+    dialog._del_btn.click()
+
+    assert dialog._list.count() == 1
+
+
+def test_exclude_dialog_accept_saves(qapp, tmp_path):
+    """OK を実行するとファイルに保存される。"""
+    import json
+
+    from comment_analyzer.gui.exclude_dialog import ExcludeWordsDialog
+
+    path = tmp_path / "exclude_words.json"
+    dialog = ExcludeWordsDialog(path=path)
+
+    dialog._input_edit.setText("草")
+    dialog._add_btn.click()
+    dialog._input_edit.setText("w")
+    dialog._add_btn.click()
+
+    dialog._on_accept()
+
+    assert path.exists()
+    saved = json.loads(path.read_text(encoding="utf-8"))
+    assert set(saved) == {"草", "w"}
+
+
+# ─── テスト: MainWindow の除外リストボタン ───────────────────────────────
+
+
+def test_main_window_has_exclude_btn(qapp, monkeypatch):
+    """頻出ワードタブに「除外リスト...」ボタンが存在する。"""
+    from comment_analyzer.gui import main_window as mw_mod
+    from comment_analyzer.gui.main_window import MainWindow
+
+    monkeypatch.setattr(mw_mod, "load_exclude_words", lambda path=None: [])
+
+    settings = AppSettings()
+    window = MainWindow(settings=settings, build_session=_fake_build_session)
+    assert hasattr(window, "_exclude_btn"), "除外リストボタンが存在しない"
+    assert window._exclude_btn is not None
+    window.close()
+
+
+def test_main_window_exclude_words_initialized(qapp, monkeypatch):
+    """MainWindow 構築時に load_exclude_words が呼ばれ _exclude_words が設定される。"""
+    from comment_analyzer.gui import main_window as mw_mod
+    from comment_analyzer.gui.main_window import MainWindow
+
+    monkeypatch.setattr(mw_mod, "load_exclude_words", lambda path=None: ["草", "w"])
+
+    settings = AppSettings()
+    window = MainWindow(settings=settings, build_session=_fake_build_session)
+    assert window._exclude_words == frozenset({"草", "w"})
+    window.close()
+
+
 def test_start_youtube_without_api_key_prompts_settings(qapp, monkeypatch):
     """YouTube選択でAPIキー未設定なら、接続を試みず設定画面へ誘導すること。"""
     from comment_analyzer.gui import main_window as mw_mod

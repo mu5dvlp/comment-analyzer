@@ -30,6 +30,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from comment_analyzer.config.exclude_words import load_exclude_words
 from comment_analyzer.config.settings import (
     SOURCE_DEMO,
     SOURCE_TWITCASTING,
@@ -40,6 +41,7 @@ from comment_analyzer.core.pipeline import AnalysisSession
 from comment_analyzer.domain.models import Sentiment, Snapshot
 from comment_analyzer.gui.charts import SentimentIndexChart, TimelineChart
 from comment_analyzer.gui.dict_dialog import UserDictDialog
+from comment_analyzer.gui.exclude_dialog import ExcludeWordsDialog
 from comment_analyzer.gui.settings_dialog import SettingsDialog
 from comment_analyzer.gui.word_nodes_view import WordNodesView
 from comment_analyzer.gui.worker import AnalysisWorker
@@ -65,6 +67,19 @@ _SOURCE_OPTIONS: list[tuple[str, str]] = [
 ]
 
 
+def filter_word_counts(
+    word_counts: tuple[tuple[str, int], ...],
+    excluded: frozenset[str],
+) -> tuple[tuple[str, int], ...]:
+    """除外リストに載っている単語を word_counts から取り除く。
+
+    excluded が空の場合はそのまま返す。
+    """
+    if not excluded:
+        return word_counts
+    return tuple((word, count) for word, count in word_counts if word not in excluded)
+
+
 class MainWindow(QMainWindow):
     """ライブ配信コメント分析ダッシュボードのメインウィンドウ。
 
@@ -87,6 +102,7 @@ class MainWindow(QMainWindow):
         self._build_session = build_session
         self._worker: AnalysisWorker | None = None
         self._last_snapshot: Snapshot = Snapshot()
+        self._exclude_words: frozenset[str] = frozenset(load_exclude_words())
 
         # チャートスロットル用タイマー
         self._chart_timer = QElapsedTimer()
@@ -192,6 +208,11 @@ class MainWindow(QMainWindow):
         self._word_top_n_spin.setSuffix(" 語")
         self._word_top_n_spin.valueChanged.connect(self._on_word_top_n_changed)
         word_ctrl.addWidget(self._word_top_n_spin)
+
+        self._exclude_btn = QPushButton("🚫 除外リスト...")
+        self._exclude_btn.clicked.connect(self._on_exclude_words)
+        word_ctrl.addWidget(self._exclude_btn)
+
         word_ctrl.addStretch()
         word_layout.addLayout(word_ctrl)
 
@@ -398,6 +419,17 @@ class MainWindow(QMainWindow):
         dialog = UserDictDialog(parent=self)
         dialog.exec()
 
+    def _on_exclude_words(self) -> None:
+        """「除外リスト...」ボタン押下時の処理。除外リストエディタを開く。"""
+        dialog = ExcludeWordsDialog(parent=self)
+        if dialog.exec():
+            self._exclude_words = frozenset(load_exclude_words())
+            # キャッシュ済み Snapshot から頻出ワードを即時再描画
+            self._word_nodes.update_words(
+                filter_word_counts(self._last_snapshot.word_counts, self._exclude_words),
+                self._word_top_n_spin.value(),
+            )
+
     # ──────────────────────────────────────────────────────────────────────
     # ワーカーシグナル受信
     # ──────────────────────────────────────────────────────────────────────
@@ -419,12 +451,16 @@ class MainWindow(QMainWindow):
         # 頻出ワード: 3秒以上経過したら更新
         if elapsed_ms - self._wc_last_ms >= _WORD_THROTTLE_MS:
             self._wc_last_ms = elapsed_ms
-            self._word_nodes.update_words(snapshot.word_counts, self._word_top_n_spin.value())
+            self._word_nodes.update_words(
+                filter_word_counts(snapshot.word_counts, self._exclude_words),
+                self._word_top_n_spin.value(),
+            )
 
     def _on_word_top_n_changed(self) -> None:
         """「表示数」スピンボックス変更時にキャッシュ済み Snapshot から即時再描画する。"""
         self._word_nodes.update_words(
-            self._last_snapshot.word_counts, self._word_top_n_spin.value()
+            filter_word_counts(self._last_snapshot.word_counts, self._exclude_words),
+            self._word_top_n_spin.value(),
         )
 
     def _on_timeline_options_changed(self) -> None:
