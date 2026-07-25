@@ -992,8 +992,8 @@ def test_word_node_clicked_copies_to_clipboard(qapp):
     window.close()
 
 
-def test_word_list_pane_sorted_and_filtered(qapp):
-    """右側の一覧が除外リスト適用後の単語を出現数の降順で表示することを確認する。"""
+def test_word_table_sorted_and_filtered(qapp):
+    """右側のテーブルが除外リスト適用後の単語を出現数の降順で表示することを確認する。"""
     from comment_analyzer.gui.main_window import MainWindow
 
     window = MainWindow(settings=AppSettings(), build_session=_fake_build_session)
@@ -1001,6 +1001,25 @@ def test_word_list_pane_sorted_and_filtered(qapp):
     window._last_snapshot = Snapshot(word_counts=(("草", 10), ("w", 8), ("配信", 3)))
     window._refresh_word_views()
 
-    assert window._word_list_edit.toPlainText() == "草\t10\n配信\t3"
-    assert window._word_list_edit.isReadOnly(), "一覧は読み取り専用であること"
+    table = window._word_table
+    assert table.rowCount() == 2
+    assert table.item(0, 0).text() == "草"
+    assert table.item(0, 1).text() == "10"
+    assert table.item(1, 0).text() == "配信"
+    assert table.item(1, 1).text() == "3"
+    window.close()
+
+
+def test_word_table_copy_selection(qapp):
+    """テーブルの選択行が「単語<TAB>回数」形式でコピーされることを確認する。"""
+    from comment_analyzer.gui.main_window import MainWindow
+
+    window = MainWindow(settings=AppSettings(), build_session=_fake_build_session)
+    window._last_snapshot = Snapshot(word_counts=(("草", 10), ("配信", 3)))
+    window._refresh_word_views()
+
+    window._word_table.selectAll()
+    window._word_table.copy_selection()
+
+    assert qapp.clipboard().text() == "草\t10\n配信\t3"
     window.close()

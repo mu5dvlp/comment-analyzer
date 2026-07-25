@@ -88,8 +88,9 @@ MainWindow  →  フィード / SentimentIndexChart / WordNodesView / TimelineCh
   螺旋走査の単純円充填)。表示数はタブ内のスピンボックス(5〜100、既定30)で変更。
   ノードクリックで `word_clicked(str)` シグナルを emit し、MainWindow がその単語を
   クリップボードへコピー(ヒットテストは mpl_connect + Circle.contains)。
-  キャンバス上の文字はテキスト選択不可のため、右側に読み取り専用 QPlainTextEdit の
-  降順一覧(単語\t回数)を併設し、こちらは選択コピー可(更新は `_refresh_word_views`)。
+  キャンバス上の文字はテキスト選択不可のため、右側に読み取り専用テーブル
+  (`WordCountTable`、単語/回数の降順)を併設。QTableWidget は標準コピー非対応のため
+  Ctrl+C で選択行を「単語\t回数」形式でコピーする実装を持つ(更新は `_refresh_word_views`)。
   除外リストの適用は main_window.py の純関数 `filter_word_counts` が表示レベルで行う
   (集計は継続するため、除外解除で蓄積済みカウントのまま表示に戻る)
 - タブ内コントロール方針: 表示に関する設定(表示数・間隔・範囲)は設定ダイアログではなく

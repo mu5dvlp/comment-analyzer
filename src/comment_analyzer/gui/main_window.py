@@ -9,23 +9,25 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
-from PySide6.QtCore import QElapsedTimer
-from PySide6.QtGui import QAction, QColor
+from PySide6.QtCore import QElapsedTimer, Qt
+from PySide6.QtGui import QAction, QColor, QKeySequence
 from PySide6.QtWidgets import (
     QApplication,
     QButtonGroup,
     QComboBox,
     QHBoxLayout,
+    QHeaderView,
     QLabel,
     QLineEdit,
     QListWidget,
     QListWidgetItem,
     QMainWindow,
     QMessageBox,
-    QPlainTextEdit,
     QPushButton,
     QSpinBox,
     QSplitter,
+    QTableWidget,
+    QTableWidgetItem,
     QTabWidget,
     QToolBar,
     QVBoxLayout,
@@ -83,6 +85,34 @@ def filter_word_counts(
     return tuple((word, count) for word, count in word_counts if word not in excluded)
 
 
+class WordCountTable(QTableWidget):
+    """頻出ワード一覧のテーブル。
+
+    QTableWidget は標準ではコピー操作を持たないため、Ctrl+C(コピーの
+    標準ショートカット)で選択行を「単語<TAB>回数」の行形式でコピーする。
+    """
+
+    def copy_selection(self) -> None:
+        """選択中の行をクリップボードへコピーする。"""
+        rows = sorted({index.row() for index in self.selectedIndexes()})
+        lines = []
+        for row in rows:
+            word_item = self.item(row, 0)
+            count_item = self.item(row, 1)
+            word = word_item.text() if word_item else ""
+            count = count_item.text() if count_item else ""
+            lines.append(f"{word}\t{count}")
+        if lines:
+            QApplication.clipboard().setText("\n".join(lines))
+
+    def keyPressEvent(self, event) -> None:  # type: ignore[override]
+        """Ctrl+C で選択行をコピーする。それ以外は既定の動作。"""
+        if event.matches(QKeySequence.StandardKey.Copy):
+            self.copy_selection()
+            return
+        super().keyPressEvent(event)
+
+
 class MainWindow(QMainWindow):
     """ライブ配信コメント分析ダッシュボードのメインウィンドウ。
 
@@ -108,6 +138,8 @@ class MainWindow(QMainWindow):
         self._exclude_words: frozenset[str] = frozenset(load_exclude_words())
         # フィードに表示済みの最新コメント ID(新着判定用)
         self._feed_last_id: str | None = None
+        # 頻出ワード一覧テーブルの現在の内容(不要な作り直しを避けるキャッシュ)
+        self._word_table_rows: list[tuple[str, int]] = []
 
         # チャートスロットル用タイマー
         self._chart_timer = QElapsedTimer()
@@ -234,19 +266,23 @@ class MainWindow(QMainWindow):
         self._word_nodes = WordNodesView()
         self._word_nodes.word_clicked.connect(self._on_word_node_clicked)
 
-        # 右側: 出現数の降順一覧(読み取り専用テキスト。選択してコピーできる)
-        self._word_list_edit = QPlainTextEdit()
-        self._word_list_edit.setReadOnly(True)
-        self._word_list_edit.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)
-        self._word_list_edit.setPlaceholderText("コメント待機中...")
-        self._word_list_edit.setToolTip(
-            "表示中の単語一覧(出現数の降順)。テキストを選択してコピーできます"
+        # 右側: 出現数の降順一覧(読み取り専用テーブル。行番号がそのまま順位)
+        self._word_table = WordCountTable(0, 2)
+        self._word_table.setHorizontalHeaderLabels(["単語", "回数"])
+        self._word_table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
+        self._word_table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
+        self._word_table.setSelectionMode(QTableWidget.SelectionMode.ExtendedSelection)
+        header = self._word_table.horizontalHeader()
+        header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+        header.setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
+        self._word_table.setToolTip(
+            "表示中の単語一覧(出現数の降順)。行を選択して Ctrl+C でコピーできます"
         )
 
         word_splitter = QSplitter()
         word_splitter.addWidget(self._word_nodes)
-        word_splitter.addWidget(self._word_list_edit)
-        word_splitter.setSizes([600, 160])
+        word_splitter.addWidget(self._word_table)
+        word_splitter.setSizes([600, 200])
         word_layout.addWidget(word_splitter, 1)
         tabs.addTab(word_tab, "頻出ワード")
 
@@ -497,10 +533,17 @@ class MainWindow(QMainWindow):
 
         # 一覧は表示中と同じ単語を出現数の降順で表示(word_counts は降順だが念のためソート)
         top_words = sorted(words[:top_n], key=lambda wc: wc[1], reverse=True)
-        text = "\n".join(f"{word}\t{count}" for word, count in top_words)
-        # 内容が変わらない限り setPlainText しない(選択状態・スクロール位置を保つ)
-        if text != self._word_list_edit.toPlainText():
-            self._word_list_edit.setPlainText(text)
+        # 内容が変わらない限り作り直さない(選択状態・スクロール位置を保つ)
+        if top_words == self._word_table_rows:
+            return
+        self._word_table_rows = top_words
+
+        self._word_table.setRowCount(len(top_words))
+        for row, (word, count) in enumerate(top_words):
+            self._word_table.setItem(row, 0, QTableWidgetItem(word))
+            count_item = QTableWidgetItem(str(count))
+            count_item.setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+            self._word_table.setItem(row, 1, count_item)
 
     def _on_word_top_n_changed(self) -> None:
         """「表示数」スピンボックス変更時にキャッシュ済み Snapshot から即時再描画する。"""
