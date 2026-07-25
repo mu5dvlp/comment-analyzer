@@ -1327,3 +1327,24 @@ def test_dict_dialog_score_spinbox_ignores_wheel(qapp, tmp_path):
     qapp.sendEvent(spin, event)
 
     assert spin.value() == 0.5, "ホイールでスコアが変わらないこと"
+
+
+def test_toolbar_button_font_enlarged(qapp):
+    """ツールバーのボタンに拡大フォントが実際に適用されていることを確認する。
+
+    スタイルシート指定は他ウィジェットの影響で反映されないことがあるため、
+    描画に使われる実フォントサイズ(fontInfo)を検証する。
+    """
+    from PySide6.QtWidgets import QToolBar, QToolButton
+
+    from comment_analyzer.gui.main_window import MainWindow
+
+    window = MainWindow(settings=AppSettings(), build_session=_fake_build_session)
+    toolbar = window.findChildren(QToolBar)[0]
+    buttons = [b for b in toolbar.findChildren(QToolButton) if b.text()]
+
+    assert buttons, "ツールバーにボタンがあること"
+    for btn in buttons:
+        btn.ensurePolished()
+        assert btn.fontInfo().pixelSize() >= 18, f"{btn.text()} のフォントが小さいまま"
+    window.close()

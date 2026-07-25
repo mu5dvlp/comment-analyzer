@@ -57,6 +57,9 @@ from comment_analyzer.gui.worker import AnalysisWorker
 # コメントフィードの最大表示件数
 _FEED_MAX_ROWS = 200
 
+# ツールバーの文字サイズ(ピクセル)。絵文字アイコンもこのサイズに連動する
+_TOOLBAR_FONT_PX = 20
+
 # チャート更新間隔(ミリ秒)
 _CHART_THROTTLE_MS = 2000
 # 頻出ワード更新間隔(ミリ秒)
@@ -167,10 +170,6 @@ class MainWindow(QMainWindow):
         # ─── ツールバー ───────────────────────────────────────────────────
         toolbar = QToolBar("メインツールバー", self)
         toolbar.setMovable(False)
-        # アイコンは絵文字(テキスト)のため、フォントサイズ拡大で文字・アイコンとも大きくなる
-        toolbar.setStyleSheet(
-            "QToolBar { font-size: 20px; } QToolBar QToolButton { padding: 4px 10px; }"
-        )
         self.addToolBar(toolbar)
 
         settings_action = QAction("⚙ 設定", self)
@@ -190,6 +189,14 @@ class MainWindow(QMainWindow):
         about_action.triggered.connect(self._on_about)
         toolbar.addAction(about_action)
         self._about_action = about_action
+
+        # 文字とアイコン(絵文字)の拡大。スタイルシートやツールバーへの setFont は
+        # 他ウィジェットのスタイルシートの影響でボタンに反映されないことがあるため、
+        # 各 QToolButton へ直接フォントを設定する(実測で確認済みの確実な方法)
+        button_font = toolbar.font()
+        button_font.setPixelSize(_TOOLBAR_FONT_PX)
+        for button in toolbar.findChildren(QToolButton):
+            button.setFont(button_font)
 
         # ─── 中央ウィジェット ─────────────────────────────────────────────
         central = QWidget()
