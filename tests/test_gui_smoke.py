@@ -934,3 +934,33 @@ def test_main_window_has_about_action_attribute(qapp):
     assert hasattr(window, "_about_action"), "_about_action 属性が存在しない"
     assert window._about_action is not None
     window.close()
+
+
+# ─── テスト: 頻出ワードの一覧コピー ──────────────────────────────────────
+
+
+def test_copy_words_button_copies_filtered_top_n(qapp):
+    """「一覧をコピー」で除外リスト適用後の単語がタブ区切りでコピーされることを確認する。"""
+    from comment_analyzer.gui.main_window import MainWindow
+
+    window = MainWindow(settings=AppSettings(), build_session=_fake_build_session)
+    assert "コピー" in window._copy_words_btn.text()
+
+    window._exclude_words = frozenset({"w"})
+    window._last_snapshot = Snapshot(word_counts=(("草", 10), ("w", 8), ("配信", 3)))
+    window._on_copy_words()
+
+    assert qapp.clipboard().text() == "草\t10\n配信\t3"
+    window.close()
+
+
+def test_copy_words_empty_keeps_clipboard(qapp):
+    """コピー対象の単語がないときクリップボードを変更しないことを確認する。"""
+    from comment_analyzer.gui.main_window import MainWindow
+
+    window = MainWindow(settings=AppSettings(), build_session=_fake_build_session)
+    qapp.clipboard().setText("既存の内容")
+    window._on_copy_words()  # word_counts は空
+
+    assert qapp.clipboard().text() == "既存の内容"
+    window.close()

@@ -12,6 +12,7 @@ from collections.abc import Callable
 from PySide6.QtCore import QElapsedTimer
 from PySide6.QtGui import QAction, QColor
 from PySide6.QtWidgets import (
+    QApplication,
     QButtonGroup,
     QComboBox,
     QHBoxLayout,
@@ -222,6 +223,11 @@ class MainWindow(QMainWindow):
         self._exclude_btn.clicked.connect(self._on_exclude_words)
         word_ctrl.addWidget(self._exclude_btn)
 
+        self._copy_words_btn = QPushButton("📋 一覧をコピー")
+        self._copy_words_btn.setToolTip("表示中の単語と出現回数をクリップボードにコピーする")
+        self._copy_words_btn.clicked.connect(self._on_copy_words)
+        word_ctrl.addWidget(self._copy_words_btn)
+
         word_ctrl.addStretch()
         word_layout.addLayout(word_ctrl)
 
@@ -431,6 +437,22 @@ class MainWindow(QMainWindow):
     def _on_about(self) -> None:
         """「情報」アクション実行時の処理。About ダイアログを開く。"""
         AboutDialog(parent=self).exec()
+
+    def _on_copy_words(self) -> None:
+        """「一覧をコピー」ボタン押下時の処理。表示中の頻出ワードをクリップボードへコピーする。
+
+        表示と同じ条件(除外リスト適用後・表示数まで)を「単語<TAB>出現回数」の
+        行形式でコピーする(表計算ソフトへの貼り付けを想定)。
+        """
+        words = filter_word_counts(self._last_snapshot.word_counts, self._exclude_words)
+        words = words[: self._word_top_n_spin.value()]
+        if not words:
+            self.statusBar().showMessage("コピーする単語がありません", 3000)
+            return
+
+        text = "\n".join(f"{word}\t{count}" for word, count in words)
+        QApplication.clipboard().setText(text)
+        self.statusBar().showMessage(f"頻出ワード {len(words)} 語をコピーしました", 3000)
 
     def _on_exclude_words(self) -> None:
         """「除外リスト...」ボタン押下時の処理。除外リストエディタを開く。"""
