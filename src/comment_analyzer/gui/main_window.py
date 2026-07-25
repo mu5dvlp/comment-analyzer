@@ -58,7 +58,7 @@ from comment_analyzer.gui.worker import AnalysisWorker
 _FEED_MAX_ROWS = 200
 
 # ツールバーの文字サイズ(ピクセル)。絵文字アイコンもこのサイズに連動する
-_TOOLBAR_FONT_PX = 16
+_TOOLBAR_FONT_PX = 14
 
 # チャート更新間隔(ミリ秒)
 _CHART_THROTTLE_MS = 2000
