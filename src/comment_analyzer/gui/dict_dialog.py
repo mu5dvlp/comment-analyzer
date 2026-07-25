@@ -81,6 +81,11 @@ class UserDictDialog(QDialog):
         self._table.horizontalHeader().setStretchLastSection(True)
         self._table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
         self._table.verticalHeader().setDefaultSectionSize(28)
+        # 行選択時の青塗り+白文字は単語セルが編集可能なことを分かりにくくするため、
+        # 薄いグレー+黒文字に抑える(「選択行を削除」の対象は判別できる程度に残す)
+        self._table.setStyleSheet(
+            "QTableWidget::item:selected { background: #e0e0e0; color: black; }"
+        )
         layout.addWidget(self._table, 1)
 
         # 行追加・削除ボタン
