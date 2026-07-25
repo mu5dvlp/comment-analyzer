@@ -22,10 +22,10 @@ GUIを起動せずに動作確認したい場合は `QT_QPA_PLATFORM=offscreen` 
 ## PR の流れ
 
 1. **Issue で相談**(任意): 大きな変更は事前に Issue で方針を確認すると手戻りを防げます
-2. **Fork & ブランチ作成**: `feature/xxx` や `fix/yyy` など内容がわかる名前を推奨します
+2. **Fork & ブランチ作成**: `develop` を起点に、`feature/xxx` や `fix/yyy` など内容がわかる名前で作成してください
 3. **変更を実装**
 4. **チェックを通す**: `make lint && make test` が両方パスすることを確認してください
-5. **PR 作成**: `.github/PULL_REQUEST_TEMPLATE.md` の項目を埋めて提出してください
+5. **PR 作成**: **`develop` ブランチ宛て**に、`.github/PULL_REQUEST_TEMPLATE.md` の項目を埋めて提出してください(`main` はリリース専用で直接変更できません)
 
 ## プロジェクト固有の重要ルール
 
