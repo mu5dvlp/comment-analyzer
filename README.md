@@ -39,13 +39,13 @@ APIキーがなくても「デモ(お試し)」モードで動作を確認でき
 - macOS (Intel): `CommentAnalyzer-macos-intel.zip` → `CommentAnalyzer.app` を実行
 - Linux: `CommentAnalyzer-linux.tar.gz` → `CommentAnalyzer/CommentAnalyzer` を実行
 
-> **macOSで「"CommentAnalyzer"は開いていません」と表示される場合**
+> **macOS 版は署名・公証済み**
 >
-> アプリが未署名のため、初回はmacOSのGatekeeperにブロックされます。どちらかの方法で解除してください。
+> macOS 版(arm64 / Intel)は Apple の Developer ID 署名 + 公証(notarization)を施しているため、Gatekeeper の警告なしでそのまま開けます。
 >
-> 1. 一度開こうとしてブロックされたあと、「システム設定」→「プライバシーとセキュリティ」を下にスクロールし、「"CommentAnalyzer"」の項目の「**このまま開く**」をクリック
-> 2. ターミナルで次を実行(パスは配置場所に合わせて変更):
->    `xattr -dr com.apple.quarantine ~/Desktop/CommentAnalyzer.app`
+> **Windows で SmartScreen の警告が出る場合**
+>
+> Windows 版は未署名のため、初回起動時に「WindowsによってPCが保護されました」と表示されることがあります。「**詳細情報**」→「**実行**」で起動できます。
 
 ### ソースから動かす(開発者向け)
 
