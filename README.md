@@ -134,15 +134,19 @@ git push origin v0.2.0
 
 ## ライセンス
 
-MIT License。主な依存ライブラリのライセンス:
+本アプリ本体は **MIT License** です([LICENSE](LICENSE))。主な依存ライブラリのライセンス:
 
 | ライブラリ | ライセンス | 用途 |
 |---|---|---|
-| PySide6 | LGPL-3.0 | GUIフレームワーク |
+| PySide6 / shiboken6 | **LGPL-3.0** | GUIフレームワーク(Qt) |
 | Janome | Apache-2.0 | 日本語形態素解析 |
-| matplotlib | PSFベース(BSD系) | グラフ描画 |
+| matplotlib | Matplotlib License(BSD互換) | グラフ描画 |
 | requests | Apache-2.0 | YouTube / TwitCasting API通信 |
 | platformdirs | MIT | 設定ファイルの保存先解決 |
+
+> **PySide6 / Qt は LGPL-3.0** の条件で利用しています。改変せず同梱しており、利用者は自分で改変した
+> PySide6 / Qt に差し替えて動かせます。ソースの入手先・差し替え方法・全同梱ライブラリのライセンス一覧は
+> [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md) を参照してください。
 
 感情判定に使う極性辞書(`sentiment_dict.json`)は本プロジェクトのオリジナルで、外部辞書由来のデータを含みません。
 アプリアイコンはAI(ChatGPT)で生成した画像です。
