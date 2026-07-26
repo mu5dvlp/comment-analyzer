@@ -2,6 +2,17 @@
 
 [Keep a Changelog](https://keepachangelog.com/ja/1.1.0/) 形式。バージョンは [Semantic Versioning](https://semver.org/lang/ja/) に従います。
 
+## [1.0.1] - 2026-07-26
+
+### 追加
+
+- 配布バイナリに `LICENSE` / `THIRD_PARTY_LICENSES.md` / ライセンス全文(`licenses/`)を同梱
+- PySide6 / Qt の LGPL-3.0 順守情報(利用ライセンスの選択・対応ソースの入手先・差し替え方法)と、全同梱ライブラリのライセンス一覧を `THIRD_PARTY_LICENSES.md` に明記
+
+### 変更
+
+- README / SECURITY を macOS の署名・公証対応に合わせて更新(未署名回避の `xattr` 手順を削除し、署名・公証済みである旨に差し替え)
+
 ## [1.0.0] - 2026-07-26
 
 安定版としての最初のパブリックリリース。機能は 0.2.0 と同等で、配布物の信頼性を高めた。
