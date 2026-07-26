@@ -21,6 +21,7 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: タグと pyproject.toml の version の一致を確認
+        if: startsWith(github.ref, 'refs/tags/')
         run: |
           python3 - <<'EOF'
           import os
@@ -78,6 +79,72 @@ jobs:
           --icon src/comment_analyzer/assets/icon.png
           --collect-all janome --collect-data comment_analyzer packaging/entry.py
 
+      # --- macOS: Developer ID 署名 + 公証(notarization)---
+      # 未署名だと初回起動時に Gatekeeper が警告を出すため、arm64 / Intel 両方を署名・公証する。
+      - name: Apple 証明書を一時キーチェーンにインポート (macOS)
+        if: runner.os == 'macOS'
+        env:
+          MACOS_CERT_P12: ${{ secrets.MACOS_CERT_P12 }}
+          MACOS_CERT_PASSWORD: ${{ secrets.MACOS_CERT_PASSWORD }}
+        run: |
+          set -euo pipefail
+          CERT_PATH="$RUNNER_TEMP/cert.p12"
+          KEYCHAIN_PATH="$RUNNER_TEMP/app-signing.keychain-db"
+          KEYCHAIN_PW="$(openssl rand -base64 24)"
+
+          echo "$MACOS_CERT_P12" | base64 --decode > "$CERT_PATH"
+
+          # 一時キーチェーンを作成・アンロック(ジョブ実行中は自動ロックさせない)
+          security create-keychain -p "$KEYCHAIN_PW" "$KEYCHAIN_PATH"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
+          security unlock-keychain -p "$KEYCHAIN_PW" "$KEYCHAIN_PATH"
+
+          # Developer ID 証明書 + 秘密鍵を取り込み、codesign から鍵を使えるようにする
+          # set-key-partition-list を入れないと CI で GUI パスワードプロンプトが出て失敗する
+          security import "$CERT_PATH" -P "$MACOS_CERT_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN_PATH"
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PW" "$KEYCHAIN_PATH" >/dev/null
+
+          # Developer ID G2 中間証明書(ランナーに無い場合の保険。取得失敗しても続行)
+          if curl -fsSL -o "$RUNNER_TEMP/DeveloperIDG2CA.cer" https://www.apple.com/certificateauthority/DeveloperIDG2CA.cer; then
+            security import "$RUNNER_TEMP/DeveloperIDG2CA.cer" -k "$KEYCHAIN_PATH" -T /usr/bin/codesign || true
+          fi
+
+          # codesign が identity を探せるよう、検索リストの先頭に一時キーチェーンを追加
+          security list-keychains -d user -s "$KEYCHAIN_PATH" $(security list-keychains -d user | sed 's/\"//g')
+
+          rm -f "$CERT_PATH"
+
+      - name: Developer ID で署名 (macOS)
+        if: runner.os == 'macOS'
+        env:
+          SIGN_IDENTITY: ${{ secrets.MACOS_SIGN_IDENTITY }}
+        run: bash packaging/sign_macos.sh dist/CommentAnalyzer.app
+
+      - name: 公証して staple (macOS)
+        if: runner.os == 'macOS'
+        env:
+          AC_API_KEY_P8: ${{ secrets.AC_API_KEY_P8 }}
+          AC_API_KEY_ID: ${{ secrets.AC_API_KEY_ID }}
+          AC_API_ISSUER_ID: ${{ secrets.AC_API_ISSUER_ID }}
+        run: |
+          set -euo pipefail
+          KEY_PATH="$RUNNER_TEMP/AuthKey.p8"
+          echo "$AC_API_KEY_P8" | base64 --decode > "$KEY_PATH"
+
+          # 提出用 zip(staple 前の .app を提出。チケットは Accepted 後に staple で焼き込む)
+          ditto -c -k --keepParent dist/CommentAnalyzer.app "$RUNNER_TEMP/notarize.zip"
+
+          xcrun notarytool submit "$RUNNER_TEMP/notarize.zip" \
+            --key "$KEY_PATH" --key-id "$AC_API_KEY_ID" --issuer "$AC_API_ISSUER_ID" \
+            --wait
+
+          # Invalid の場合はチケットが発行されず、この staple がエラーになる = ジョブ失敗(安全弁)
+          xcrun stapler staple dist/CommentAnalyzer.app
+          xcrun stapler validate dist/CommentAnalyzer.app
+          spctl -a -vvv -t exec dist/CommentAnalyzer.app
+
+          rm -f "$KEY_PATH"
+
       # OSごとに配布アーカイブを作成
       - name: アーカイブ作成 (Windows)
         if: runner.os == 'Windows'
@@ -104,6 +171,8 @@ jobs:
   release:
     name: GitHub Release 作成
     needs: build
+    # タグ push のときだけ Release を作成(ブランチ push / CI 検証実行では作らない)
+    if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
     steps:
       - name: アーティファクトをダウンロード
