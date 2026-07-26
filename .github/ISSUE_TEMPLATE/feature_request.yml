@@ -12,7 +12,7 @@ body:
     attributes:
       label: 解決したい課題
       description: どのような場面で困っているか、または何が不便かを教えてください。
-      placeholder: 例: ○○のとき △△ができないので困っています。
+      placeholder: "例: ○○のとき △△ができないので困っています。"
     validations:
       required: true
 

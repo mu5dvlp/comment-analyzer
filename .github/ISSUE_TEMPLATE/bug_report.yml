@@ -53,7 +53,7 @@ body:
     attributes:
       label: アプリのバージョン
       description: ツールバーの「ℹ 情報」ダイアログで確認できます。
-      placeholder: 例: v0.2.0
+      placeholder: "例: v0.2.0"
     validations:
       required: false
 
