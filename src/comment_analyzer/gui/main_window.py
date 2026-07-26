@@ -14,6 +14,7 @@ from PySide6.QtGui import QAction, QColor, QKeySequence
 from PySide6.QtWidgets import (
     QApplication,
     QButtonGroup,
+    QCheckBox,
     QComboBox,
     QHBoxLayout,
     QHeaderView,
@@ -246,10 +247,30 @@ class MainWindow(QMainWindow):
         # ─── 中央スプリッター ─────────────────────────────────────────────
         splitter = QSplitter()
 
-        # 左: コメントフィード
+        # 左: コメントフィード(上部に感情フィルタ + 名前を隠すトグル)
+        feed_panel = QWidget()
+        feed_layout = QVBoxLayout(feed_panel)
+        feed_layout.setContentsMargins(0, 0, 0, 0)
+
+        filter_bar = QHBoxLayout()
+        self._filter_positive = QCheckBox("ポジティブ")
+        self._filter_neutral = QCheckBox("中立")
+        self._filter_negative = QCheckBox("ネガティブ")
+        for cb in (self._filter_positive, self._filter_neutral, self._filter_negative):
+            cb.setChecked(True)  # 既定は全極性を表示
+            cb.toggled.connect(self._apply_feed_filter)
+            filter_bar.addWidget(cb)
+        filter_bar.addStretch(1)
+        self._hide_names = QCheckBox("名前を隠す")
+        self._hide_names.setChecked(False)  # 既定は名前を表示
+        self._hide_names.toggled.connect(self._apply_hide_names)
+        filter_bar.addWidget(self._hide_names)
+        feed_layout.addLayout(filter_bar)
+
         self._feed = QListWidget()
         self._feed.setAlternatingRowColors(False)
-        splitter.addWidget(self._feed)
+        feed_layout.addWidget(self._feed)
+        splitter.addWidget(feed_panel)
 
         # 右: タブウィジェット
         tabs = QTabWidget()
@@ -550,6 +571,42 @@ class MainWindow(QMainWindow):
         else:
             item.setBackground(_COLOR_NEUTRAL)
 
+    def _sentiment_enabled(self, sentiment: Sentiment) -> bool:
+        """感情フィルタで現在その極性が表示対象かどうか。"""
+        if sentiment == Sentiment.POSITIVE:
+            return self._filter_positive.isChecked()
+        if sentiment == Sentiment.NEGATIVE:
+            return self._filter_negative.isChecked()
+        return self._filter_neutral.isChecked()
+
+    def _format_feed_text(self, ac: AnalyzedComment) -> str:
+        """フィード1行の表示テキスト。「名前を隠す」がONなら本文のみにする。"""
+        if self._hide_names.isChecked():
+            return ac.comment.text
+        return f"{ac.comment.author_name}: {ac.comment.text}"
+
+    def _apply_feed_filter(self) -> None:
+        """感情フィルタを全行に適用し、対象外の極性の行を非表示にする。"""
+        for i in range(self._feed.count()):
+            item = self._feed.item(i)
+            if item is None:
+                continue
+            ac: AnalyzedComment | None = item.data(Qt.ItemDataRole.UserRole)
+            if ac is None:
+                continue
+            item.setHidden(not self._sentiment_enabled(ac.score.sentiment))
+
+    def _apply_hide_names(self) -> None:
+        """「名前を隠す」の状態を全行の表示テキストに反映する。"""
+        for i in range(self._feed.count()):
+            item = self._feed.item(i)
+            if item is None:
+                continue
+            ac: AnalyzedComment | None = item.data(Qt.ItemDataRole.UserRole)
+            if ac is None:
+                continue
+            item.setText(self._format_feed_text(ac))
+
     def _reevaluate_feed(self, analyzer: SentimentAnalyzer) -> None:
         """フィードの全行を新しい分析器で再評価し、AnalyzedComment と背景色を更新する。"""
         for i in range(self._feed.count()):
@@ -563,6 +620,8 @@ class MainWindow(QMainWindow):
             new_ac = AnalyzedComment(comment=ac.comment, score=new_score)
             item.setData(Qt.ItemDataRole.UserRole, new_ac)
             self._apply_sentiment_background(item, new_score.sentiment)
+            # 極性が変わった可能性があるためフィルタの表示/非表示も更新する
+            item.setHidden(not self._sentiment_enabled(new_score.sentiment))
 
     def _on_word_node_clicked(self, word: str) -> None:
         """頻出ワードのノードクリック・行のコピーボタン押下時の処理。
@@ -688,9 +747,11 @@ class MainWindow(QMainWindow):
 
         # 古い順に先頭へ挿入し、最新のコメントが最上段に来るようにする
         for ac in reversed(to_add):
-            item = QListWidgetItem(f"{ac.comment.author_name}: {ac.comment.text}")
+            item = QListWidgetItem(self._format_feed_text(ac))
             item.setData(Qt.ItemDataRole.UserRole, ac)
             self._apply_sentiment_background(item, ac.score.sentiment)
+            # 現在の感情フィルタに従って新規行の表示/非表示を設定する
+            item.setHidden(not self._sentiment_enabled(ac.score.sentiment))
             self._feed.insertItem(0, item)
 
         # 最大行数を超えた古い行を削除

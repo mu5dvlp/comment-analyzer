@@ -1547,3 +1547,79 @@ def test_on_dict_updated_no_crash_when_build_tools_is_none(qapp):
     # クラッシュしないこと
     window._on_dict_updated()
     window.close()
+
+
+def _analyzed(cid: str, name: str, text: str, sentiment: Sentiment) -> AnalyzedComment:
+    """指定した感情極性の AnalyzedComment を作る(フィードのフィルタ検証用)。"""
+    return AnalyzedComment(
+        comment=Comment(
+            id=cid,
+            author_id="u",
+            author_name=name,
+            text=text,
+            published_at=datetime.now(tz=timezone.utc),
+        ),
+        score=SentimentScore(sentiment=sentiment, score=0.0),
+    )
+
+
+def test_feed_filter_hides_by_sentiment(qapp):
+    """感情フィルタのチェックを外すと対応する極性の行が非表示になる。"""
+    from comment_analyzer.gui.main_window import MainWindow
+
+    window = MainWindow(
+        settings=AppSettings(source_type=SOURCE_YOUTUBE),
+        build_session=_fake_build_session,
+    )
+    window._update_feed(
+        Snapshot(
+            recent=(
+                _analyzed("c3", "アリス", "やったー", Sentiment.POSITIVE),
+                _analyzed("c2", "ボブ", "ふつう", Sentiment.NEUTRAL),
+                _analyzed("c1", "キャロル", "最悪", Sentiment.NEGATIVE),
+            )
+        )
+    )
+    assert window._feed.count() == 3
+    # 既定は全極性ONなので全行が表示されている
+    assert not any(window._feed.item(i).isHidden() for i in range(3))
+
+    def hidden_by_text() -> dict[str, bool]:
+        return {
+            window._feed.item(i).text(): window._feed.item(i).isHidden()
+            for i in range(window._feed.count())
+        }
+
+    # ネガティブを外す → ネガ行だけ非表示、他は表示のまま
+    window._filter_negative.setChecked(False)
+    h = hidden_by_text()
+    assert h["キャロル: 最悪"] is True
+    assert h["アリス: やったー"] is False
+    assert h["ボブ: ふつう"] is False
+
+    # 戻すと再表示される
+    window._filter_negative.setChecked(True)
+    assert not any(window._feed.item(i).isHidden() for i in range(3))
+    window.close()
+
+
+def test_feed_hide_names_toggle(qapp):
+    """「名前を隠す」ONで行が本文のみになり、OFFで名前付きに戻る。"""
+    from comment_analyzer.gui.main_window import MainWindow
+
+    window = MainWindow(
+        settings=AppSettings(source_type=SOURCE_YOUTUBE),
+        build_session=_fake_build_session,
+    )
+    window._update_feed(
+        Snapshot(recent=(_analyzed("c1", "アリス", "やったー", Sentiment.POSITIVE),))
+    )
+    # 既定は名前表示
+    assert window._feed.item(0).text() == "アリス: やったー"
+    # ONで本文のみ
+    window._hide_names.setChecked(True)
+    assert window._feed.item(0).text() == "やったー"
+    # OFFで名前付きに戻る
+    window._hide_names.setChecked(False)
+    assert window._feed.item(0).text() == "アリス: やったー"
+    window.close()
