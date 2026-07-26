@@ -15,10 +15,13 @@ make build        # PyInstallerで配布バイナリをビルド (dist/ に出�
 uv run pytest tests/test_nlp_analyzer.py -q   # 単一ファイルのテスト
 ```
 
-## CI / リリース
+## ブランチ運用 / CI / リリース
 
-- `.github/workflows/ci.yml`: push/PRで lint・format・pytest(3OSマトリクス)。`uv sync --locked` を使うため **uv.lock を必ずコミットする**こと
-- `.github/workflows/release.yml`: `vX.Y.Z` タグのpushで、pyproject.toml の version と一致検証 → 3OSのPyInstallerバイナリをビルド → GitHub Release に添付。リリース時は先に pyproject.toml の version と `src/comment_analyzer/__init__.py` の `__version__` を**両方**上げる(ずれは test_version.py が検出)。あわせて `CHANGELOG.md` の `[未リリース]` 見出しを該当バージョン見出し(`[X.Y.Z] - YYYY-MM-DD`)に繰り下げる
+- **デフォルトブランチは `develop`**。日常の開発・コミット・pushはすべて develop(または作業ブランチ→develop)へ行う
+- **`main` への直接pushは禁止**(GitHubルールセットで強制。オーナーもバイパス不可)。main が動くのは**リリース時に develop→main の Pull Request をマージする時だけ**
+- `.github/workflows/ci.yml`: main/develop へのpushとPRで lint・format・pytest(3OSマトリクス)。`uv sync --locked` を使うため **uv.lock を必ずコミットする**こと
+- `.github/workflows/release.yml`: `vX.Y.Z` タグのpushで、pyproject.toml の version と一致検証 → 3OSのPyInstallerバイナリをビルド → GitHub Release に添付
+- **リリース手順**: develop 上で pyproject.toml と `src/comment_analyzer/__init__.py` の `__version__` を**両方**上げ(ずれは test_version.py が検出)、`CHANGELOG.md` の `[未リリース]` を該当バージョン見出しに繰り下げる → develop→main の PR を作成・マージ → main 上で `git tag vX.Y.Z && git push origin vX.Y.Z`
 
 - パッケージ管理は **uv**(依存追加は `uv add`、pyproject.toml 直編集はしない)
 - 依存関係は必ず **.venv** を使用。Python は `.python-version`(3.12)に従う

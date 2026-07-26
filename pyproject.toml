@@ -1,6 +1,6 @@
 [project]
 name = "comment-analyzer"
-version = "0.2.0"
+version = "1.0.0"
 description = "ライブ配信のコメントをリアルタイムに取得し、ポジティブ/ネガティブを判定・可視化するGUIツール"
 readme = "README.md"
 requires-python = ">=3.10"

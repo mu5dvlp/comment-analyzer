@@ -2,6 +2,14 @@
 
 [Keep a Changelog](https://keepachangelog.com/ja/1.1.0/) 形式。バージョンは [Semantic Versioning](https://semver.org/lang/ja/) に従います。
 
+## [1.0.0] - 2026-07-26
+
+安定版としての最初のパブリックリリース。機能は 0.2.0 と同等で、配布物の信頼性を高めた。
+
+### 追加
+
+- macOS 配布バイナリを Developer ID で署名し、Apple の公証(notarization)に対応。初回起動時の Gatekeeper 警告なしで開けるようになりました(Apple Silicon / Intel の両方)。リリースビルド(GitHub Actions)で署名・公証・staple を自動実行します
+
 ## [0.2.0] - 2026-07-25
 
 ### 追加

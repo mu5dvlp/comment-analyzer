@@ -22,3 +22,12 @@ Thumbs.db
 # IDE
 .idea/
 .vscode/
+
+# コード署名の秘密情報(絶対にコミットしない)
+*.key
+*.csr
+*.certSigningRequest
+*.cer
+*.pem
+*.p12
+*.p8
