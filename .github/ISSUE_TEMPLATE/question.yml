@@ -1,0 +1,46 @@
+name: 質問・サポート
+description: 使い方の質問や動作についての相談
+labels: [question]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        質問ありがとうございます。README で解決しない内容はこちらからお気軽にどうぞ。
+
+  - type: textarea
+    id: question
+    attributes:
+      label: 質問内容
+      description: 知りたいこと・困っていることを教えてください。
+      placeholder: "例: ○○をしたいのですが、どこから設定すればよいですか？"
+    validations:
+      required: true
+
+  - type: textarea
+    id: tried
+    attributes:
+      label: 試したこと(任意)
+      description: すでに試した操作や確認した資料があれば教えてください。
+    validations:
+      required: false
+
+  - type: dropdown
+    id: os
+    attributes:
+      label: OS(任意)
+      options:
+        - Windows
+        - macOS (Apple Silicon / M1以降)
+        - macOS (Intel)
+        - Linux
+    validations:
+      required: false
+
+  - type: input
+    id: version
+    attributes:
+      label: アプリのバージョン(任意)
+      description: ツールバーの「ℹ 情報」ダイアログで確認できます。
+      placeholder: "例: v1.0.2"
+    validations:
+      required: false
