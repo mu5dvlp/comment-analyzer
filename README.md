@@ -39,13 +39,13 @@ APIキーがなくても「デモ(お試し)」モードで動作を確認でき
 - macOS (Intel): `CommentAnalyzer-macos-intel.zip` → `CommentAnalyzer.app` を実行
 - Linux: `CommentAnalyzer-linux.tar.gz` → `CommentAnalyzer/CommentAnalyzer` を実行
 
-> **macOSで「"CommentAnalyzer"は開いていません」と表示される場合**
+> **macOS 版は署名・公証済み**
 >
-> アプリが未署名のため、初回はmacOSのGatekeeperにブロックされます。どちらかの方法で解除してください。
+> macOS 版(arm64 / Intel)は Apple の Developer ID 署名 + 公証(notarization)を施しているため、Gatekeeper の警告なしでそのまま開けます。
 >
-> 1. 一度開こうとしてブロックされたあと、「システム設定」→「プライバシーとセキュリティ」を下にスクロールし、「"CommentAnalyzer"」の項目の「**このまま開く**」をクリック
-> 2. ターミナルで次を実行(パスは配置場所に合わせて変更):
->    `xattr -dr com.apple.quarantine ~/Desktop/CommentAnalyzer.app`
+> **Windows で SmartScreen の警告が出る場合**
+>
+> Windows 版は未署名のため、初回起動時に「WindowsによってPCが保護されました」と表示されることがあります。「**詳細情報**」→「**実行**」で起動できます。
 
 ### ソースから動かす(開発者向け)
 
@@ -134,15 +134,19 @@ git push origin v0.2.0
 
 ## ライセンス
 
-MIT License。主な依存ライブラリのライセンス:
+本アプリ本体は **MIT License** です([LICENSE](LICENSE))。主な依存ライブラリのライセンス:
 
 | ライブラリ | ライセンス | 用途 |
 |---|---|---|
-| PySide6 | LGPL-3.0 | GUIフレームワーク |
+| PySide6 / shiboken6 | **LGPL-3.0** | GUIフレームワーク(Qt) |
 | Janome | Apache-2.0 | 日本語形態素解析 |
-| matplotlib | PSFベース(BSD系) | グラフ描画 |
+| matplotlib | Matplotlib License(BSD互換) | グラフ描画 |
 | requests | Apache-2.0 | YouTube / TwitCasting API通信 |
 | platformdirs | MIT | 設定ファイルの保存先解決 |
+
+> **PySide6 / Qt は LGPL-3.0** の条件で利用しています。改変せず同梱しており、利用者は自分で改変した
+> PySide6 / Qt に差し替えて動かせます。ソースの入手先・差し替え方法・全同梱ライブラリのライセンス一覧は
+> [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md) を参照してください。
 
 感情判定に使う極性辞書(`sentiment_dict.json`)は本プロジェクトのオリジナルで、外部辞書由来のデータを含みません。
 アプリアイコンはAI(ChatGPT)で生成した画像です。

@@ -11,6 +11,16 @@
 GitHub の「Security」タブ →「Report a vulnerability」からプライベート報告をお願いします。
 内容を確認のうえ、修正・対応状況をご連絡します。
 
+## 配布バイナリの署名・公証
+
+macOS 版の配布バイナリ(`CommentAnalyzer-macos-arm64.zip` / `CommentAnalyzer-macos-intel.zip`)は、
+Apple の **Developer ID による署名**と**公証(notarization)**を施しています。改ざんされていない
+正規のビルドであることを macOS が検証するため、Gatekeeper の警告なしで起動できます。
+
+Windows / Linux 版は現時点で未署名です(将来的な対応を検討中)。いずれのプラットフォームでも、
+必ず本リポジトリの [Releases](../../releases) から入手してください。第三者が再配布したバイナリは
+使用しないでください。
+
 ## APIキーのローカル保存について
 
 本アプリは YouTube API キーおよびツイキャスの ClientID / ClientSecret を、

@@ -79,6 +79,12 @@ jobs:
           --icon src/comment_analyzer/assets/icon.png
           --collect-all janome --collect-data comment_analyzer packaging/entry.py
 
+      - name: ライセンス表記を .app に同梱 (macOS・署名前)
+        if: runner.os == 'macOS'
+        run: |
+          cp LICENSE THIRD_PARTY_LICENSES.md dist/CommentAnalyzer.app/Contents/Resources/
+          cp -R licenses dist/CommentAnalyzer.app/Contents/Resources/
+
       # --- macOS: Developer ID 署名 + 公証(notarization)---
       # 未署名だと初回起動時に Gatekeeper が警告を出すため、arm64 / Intel 両方を署名・公証する。
       - name: Apple 証明書を一時キーチェーンにインポート (macOS)
@@ -148,7 +154,9 @@ jobs:
       # OSごとに配布アーカイブを作成
       - name: アーカイブ作成 (Windows)
         if: runner.os == 'Windows'
-        run: Compress-Archive -Path dist/CommentAnalyzer -DestinationPath ${{ matrix.asset }}.zip
+        run: |
+          Copy-Item -Path LICENSE, THIRD_PARTY_LICENSES.md, licenses -Destination dist/CommentAnalyzer -Recurse -Force
+          Compress-Archive -Path dist/CommentAnalyzer -DestinationPath ${{ matrix.asset }}.zip
         shell: pwsh
 
       - name: アーカイブ作成 (macOS)
@@ -157,7 +165,10 @@ jobs:
 
       - name: アーカイブ作成 (Linux)
         if: runner.os == 'Linux'
-        run: tar -C dist -czf ${{ matrix.asset }}.tar.gz CommentAnalyzer
+        run: |
+          cp LICENSE THIRD_PARTY_LICENSES.md dist/CommentAnalyzer/
+          cp -R licenses dist/CommentAnalyzer/
+          tar -C dist -czf ${{ matrix.asset }}.tar.gz CommentAnalyzer
 
       - name: アーティファクトをアップロード
         uses: actions/upload-artifact@v4
