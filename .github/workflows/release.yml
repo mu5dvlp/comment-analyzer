@@ -9,8 +9,6 @@ name: Release
 on:
   push:
     tags: ["v*"]
-    # 一時: CI 検証用。macOS 署名+公証ステップが緑になるのを確認したら削除する
-    branches: ["chore/mac-app-distribution"]
 
 permissions:
   contents: write
