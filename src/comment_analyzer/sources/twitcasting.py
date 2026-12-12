@@ -9,7 +9,7 @@ from __future__ import annotations
 import base64
 import re
 from collections import deque
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from urllib.parse import urlparse
 
 import requests
@@ -194,7 +194,7 @@ class TwitCastingCommentSource(CommentSource):
             author_id = from_user.get("id", "")
             author_name = from_user.get("name", "")
 
-            published_at = datetime.fromtimestamp(item["created"], tz=timezone.utc)
+            published_at = datetime.fromtimestamp(item["created"], tz=UTC)
 
             comments.append(
                 Comment(

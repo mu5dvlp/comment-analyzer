@@ -5,7 +5,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import pytest
 
@@ -275,7 +275,7 @@ class TestFetch:
         assert c.text == "こんにちは"
         assert c.author_id == "UCabc"
         assert c.author_name == "テストさん"
-        assert c.published_at == datetime(2026, 7, 25, 10, 0, 0, tzinfo=timezone.utc)
+        assert c.published_at == datetime(2026, 7, 25, 10, 0, 0, tzinfo=UTC)
 
     def test_fetch_skips_items_without_display_message(self) -> None:
         """displayMessage が無いアイテムをスキップする。"""
@@ -373,4 +373,4 @@ class TestFetch:
         comments = source.fetch()
 
         assert comments[0].published_at.tzinfo is not None
-        assert comments[0].published_at == datetime(2026, 1, 15, 8, 30, 0, tzinfo=timezone.utc)
+        assert comments[0].published_at == datetime(2026, 1, 15, 8, 30, 0, tzinfo=UTC)

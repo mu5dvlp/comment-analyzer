@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from collections import Counter, deque
 from collections.abc import Sequence
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from comment_analyzer.domain.models import (
     AnalyzedComment,
@@ -69,7 +69,7 @@ class CommentAggregator:
 
         timeline = tuple(
             TimelineBucket(
-                start=datetime.fromtimestamp(epoch, tz=timezone.utc).astimezone(),
+                start=datetime.fromtimestamp(epoch, tz=UTC).astimezone(),
                 positive=counts[Sentiment.POSITIVE],
                 neutral=counts[Sentiment.NEUTRAL],
                 negative=counts[Sentiment.NEGATIVE],

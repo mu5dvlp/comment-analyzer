@@ -3,7 +3,7 @@ name = "comment-analyzer"
 version = "1.0.2"
 description = "ライブ配信のコメントをリアルタイムに取得し、ポジティブ/ネガティブを判定・可視化するGUIツール"
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 license = { text = "MIT" }
 dependencies = [
     "PySide6>=6.6",
@@ -35,7 +35,7 @@ packages = ["src/comment_analyzer"]
 
 [tool.ruff]
 line-length = 100
-target-version = "py310"
+target-version = "py311"
 src = ["src", "tests"]
 
 [tool.ruff.lint]
