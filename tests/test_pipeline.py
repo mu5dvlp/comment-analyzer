@@ -1,6 +1,6 @@
 """AnalysisSession のテスト(フェイク実装で依存性注入を検証)。"""
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from comment_analyzer.core.aggregator import CommentAggregator
 from comment_analyzer.core.pipeline import AnalysisSession
@@ -45,7 +45,7 @@ def make_comment(text: str) -> Comment:
         author_id="u1",
         author_name="A",
         text=text,
-        published_at=datetime(2026, 7, 25, tzinfo=timezone.utc),
+        published_at=datetime(2026, 7, 25, tzinfo=UTC),
     )
 
 

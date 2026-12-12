@@ -5,7 +5,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import pytest
 
@@ -340,7 +340,7 @@ class TestFetch:
         assert c.text == "こんにちは"
         assert c.author_id == "uid1"
         assert c.author_name == "テストさん"
-        assert c.published_at == datetime.fromtimestamp(created_ts, tz=timezone.utc)
+        assert c.published_at == datetime.fromtimestamp(created_ts, tz=UTC)
 
     def test_fetch_created_unix_to_utc_datetime(self) -> None:
         """created の unix タイムスタンプが UTC datetime に正しく変換される。"""
@@ -349,7 +349,7 @@ class TestFetch:
         source, _ = self._connected_source([_comments_response(raw)])
         comments = source.fetch()
 
-        assert comments[0].published_at == datetime(2021, 1, 1, 0, 0, 0, tzinfo=timezone.utc)
+        assert comments[0].published_at == datetime(2021, 1, 1, 0, 0, 0, tzinfo=UTC)
         assert comments[0].published_at.tzinfo is not None
 
     def test_fetch_descending_response_returned_ascending(self) -> None:

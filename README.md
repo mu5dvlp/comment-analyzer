@@ -5,7 +5,7 @@
 <h1 align="center">Comment Analyzer</h1>
 
 <p align="center">
-  <img alt="Python" src="https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white">
+  <img alt="Python" src="https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white">
   <img alt="License: MIT" src="https://img.shields.io/badge/License-MIT-green">
   <img alt="GUI: PySide6" src="https://img.shields.io/badge/GUI-PySide6-41CD52?logo=qt&logoColor=white">
   <a href="https://github.com/astral-sh/ruff"><img alt="Ruff" src="https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json"></a>
@@ -49,7 +49,7 @@ APIキーがなくても「デモ(お試し)」モードで動作を確認でき
 
 ### ソースから動かす(開発者向け)
 
-- Python 3.10 以上
+- Python 3.11 以上
 - [uv](https://docs.astral.sh/uv/)(セットアップに使用)
 
 ## セットアップと起動

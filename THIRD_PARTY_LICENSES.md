@@ -61,15 +61,15 @@ LGPL-3.0 は、利用者が PySide6 / Qt を**自分で改変した版に差し�
 | fonttools | 4.63.0 | MIT | <https://github.com/fonttools/fonttools> |
 | kiwisolver | 1.5.0 | BSD-3-Clause | <https://github.com/nucleic/kiwi> |
 | packaging | 26.2 | Apache-2.0 / BSD-2-Clause | <https://github.com/pypa/packaging> |
-| pillow | 12.3.0 | MIT-CMU(HPND) | <https://python-pillow.github.io> |
+| pillow | 13.0.0 | MIT-CMU(HPND) | <https://python-pillow.github.io> |
 | pyparsing | 3.3.2 | MIT | <https://github.com/pyparsing/pyparsing> |
 | python-dateutil | 2.9.0 | Apache-2.0 / BSD-3-Clause | <https://github.com/dateutil/dateutil> |
 | six | 1.17.0 | MIT | <https://github.com/benjaminp/six> |
 | requests | 2.34.2 | Apache-2.0 | <https://github.com/psf/requests> |
-| certifi | 2026.7.22 | MPL-2.0 | <https://github.com/certifi/python-certifi> |
+| certifi | 2026.11.20 | MPL-2.0 | <https://github.com/certifi/python-certifi> |
 | charset-normalizer | 3.4.9 | MIT | <https://github.com/jawah/charset_normalizer> |
 | idna | 3.18 | BSD-3-Clause | <https://github.com/kjd/idna> |
-| urllib3 | 2.7.0 | MIT | <https://github.com/urllib3/urllib3> |
+| urllib3 | 2.8.0 | MIT | <https://github.com/urllib3/urllib3> |
 | platformdirs | 4.11.0 | MIT | <https://github.com/tox-dev/platformdirs> |
 
 上記のうち PySide6 / shiboken6 以外はすべて寛容ライセンス(MIT / Apache-2.0 / BSD / PSF / MPL-2.0)で、

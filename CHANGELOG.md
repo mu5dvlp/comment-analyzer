@@ -2,6 +2,16 @@
 
 [Keep a Changelog](https://keepachangelog.com/ja/1.1.0/) 形式。バージョンは [Semantic Versioning](https://semver.org/lang/ja/) に従います。
 
+## [未リリース]
+
+### セキュリティ
+
+- Dependabot で報告された脆弱性に対応するため依存ライブラリを更新(Pillow 12.3.0 → 13.0.0、certifi 2026.7.22 → 2026.11.20、urllib3 2.7.0 → 2.8.0、ビルド用の setuptools 83.0.0 → 84.2.1)
+
+### 変更
+
+- 動作に必要な Python を 3.11 以上に引き上げ(Pillow 13 が Python 3.10 をサポートしないため。Python 3.10 は 2026年10月にサポート終了済み)
+
 ## [1.0.2] - 2026-07-26
 
 ### 追加

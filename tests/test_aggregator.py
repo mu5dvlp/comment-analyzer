@@ -1,6 +1,6 @@
 """CommentAggregator の集計ロジックのテスト。"""
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from comment_analyzer.core.aggregator import CommentAggregator
 from comment_analyzer.domain.models import AnalyzedComment, Comment, Sentiment, SentimentScore
@@ -18,7 +18,7 @@ def make_analyzed(
         author_id=author_id,
         author_name=author_name,
         text=text,
-        published_at=at or datetime(2026, 7, 25, 12, 0, 0, tzinfo=timezone.utc),
+        published_at=at or datetime(2026, 7, 25, 12, 0, 0, tzinfo=UTC),
     )
     return AnalyzedComment(comment=comment, score=SentimentScore(sentiment=sentiment, score=1.0))
 
@@ -84,7 +84,7 @@ def test_word_counts_sorted_by_frequency():
 
 def test_timeline_buckets():
     agg = CommentAggregator(bucket_seconds=10)
-    base = datetime(2026, 7, 25, 12, 0, 0, tzinfo=timezone.utc)
+    base = datetime(2026, 7, 25, 12, 0, 0, tzinfo=UTC)
     agg.add(make_analyzed(at=base, sentiment=Sentiment.POSITIVE))
     agg.add(make_analyzed(at=base.replace(second=5), sentiment=Sentiment.NEGATIVE))
     agg.add(make_analyzed(at=base.replace(second=15), sentiment=Sentiment.NEUTRAL))

@@ -7,7 +7,7 @@
 from __future__ import annotations
 
 import time
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import pytest
 from PySide6.QtCore import QCoreApplication
@@ -63,7 +63,7 @@ class FakeSource(CommentSource):
     def fetch(self) -> list[Comment]:
         if self._called < 2:
             self._called += 1
-            now = datetime.now(tz=timezone.utc)
+            now = datetime.now(tz=UTC)
             return [
                 Comment(
                     id=f"c{self._called}",
@@ -306,7 +306,7 @@ def test_timeline_chart_with_data(qapp):
     from comment_analyzer.gui.charts import TimelineChart
 
     chart = TimelineChart()
-    now = datetime.now(tz=timezone.utc)
+    now = datetime.now(tz=UTC)
     snapshot = Snapshot(
         total_comments=5,
         timeline=(
@@ -324,7 +324,7 @@ def test_rebucket_timeline_empty():
     """空のタイムラインを渡すと空が返ることを確認する。"""
     from comment_analyzer.gui.charts import rebucket_timeline
 
-    now = datetime.now(tz=timezone.utc)
+    now = datetime.now(tz=UTC)
     result = rebucket_timeline((), 60, None, now)
     assert result == ()
 
@@ -334,12 +334,12 @@ def test_rebucket_timeline_merges_buckets():
     from comment_analyzer.gui.charts import rebucket_timeline
 
     timeline = (
-        TimelineBucket(datetime(2024, 1, 1, 12, 0, 0, tzinfo=timezone.utc), positive=3),
-        TimelineBucket(datetime(2024, 1, 1, 12, 0, 10, tzinfo=timezone.utc), neutral=2),
-        TimelineBucket(datetime(2024, 1, 1, 12, 0, 20, tzinfo=timezone.utc), negative=1),
-        TimelineBucket(datetime(2024, 1, 1, 12, 1, 0, tzinfo=timezone.utc), positive=5),
+        TimelineBucket(datetime(2024, 1, 1, 12, 0, 0, tzinfo=UTC), positive=3),
+        TimelineBucket(datetime(2024, 1, 1, 12, 0, 10, tzinfo=UTC), neutral=2),
+        TimelineBucket(datetime(2024, 1, 1, 12, 0, 20, tzinfo=UTC), negative=1),
+        TimelineBucket(datetime(2024, 1, 1, 12, 1, 0, tzinfo=UTC), positive=5),
     )
-    now = datetime(2024, 1, 1, 12, 5, 0, tzinfo=timezone.utc)
+    now = datetime(2024, 1, 1, 12, 5, 0, tzinfo=UTC)
     result = rebucket_timeline(timeline, 60, None, now)
     # 最初の3バケットが60秒バケットに感情別を保ったまま合算される
     assert len(result) == 2
@@ -352,12 +352,12 @@ def test_rebucket_timeline_range_filter():
     """range_seconds によって古いバケットが除外されることを確認する。"""
     from comment_analyzer.gui.charts import rebucket_timeline
 
-    now = datetime(2024, 1, 1, 12, 5, 0, tzinfo=timezone.utc)
+    now = datetime(2024, 1, 1, 12, 5, 0, tzinfo=UTC)
     timeline = (
         # 16分以上前(除外対象)
-        TimelineBucket(datetime(2024, 1, 1, 11, 49, 0, tzinfo=timezone.utc), positive=10),
-        TimelineBucket(datetime(2024, 1, 1, 12, 0, 0, tzinfo=timezone.utc), positive=5),
-        TimelineBucket(datetime(2024, 1, 1, 12, 4, 50, tzinfo=timezone.utc), neutral=2),
+        TimelineBucket(datetime(2024, 1, 1, 11, 49, 0, tzinfo=UTC), positive=10),
+        TimelineBucket(datetime(2024, 1, 1, 12, 0, 0, tzinfo=UTC), positive=5),
+        TimelineBucket(datetime(2024, 1, 1, 12, 4, 50, tzinfo=UTC), neutral=2),
     )
     result = rebucket_timeline(timeline, 60, 900, now)  # 直近15分
     # 11:49 のバケットは除外される(cutoff = 11:50:00 未満は除外)
@@ -581,7 +581,7 @@ def test_timeline_mode_switch_to_stacked(qapp):
     window = MainWindow(settings=settings, build_session=_fake_build_session)
 
     # TimelineBucket 入り Snapshot を用意して事前にキャッシュさせる
-    now = datetime.now(tz=timezone.utc)
+    now = datetime.now(tz=UTC)
     snapshot = Snapshot(
         total_comments=6,
         timeline=(
@@ -608,7 +608,7 @@ def test_timeline_chart_set_mode_stacked_no_crash(qapp):
     from comment_analyzer.gui.charts import TimelineChart
 
     chart = TimelineChart()
-    now = datetime.now(tz=timezone.utc)
+    now = datetime.now(tz=UTC)
     snapshot = Snapshot(
         total_comments=5,
         timeline=(
@@ -626,7 +626,7 @@ def test_timeline_chart_stacked_top_headroom(qapp):
     from comment_analyzer.gui.charts import TimelineChart
 
     chart = TimelineChart()
-    now = datetime.now(tz=timezone.utc)
+    now = datetime.now(tz=UTC)
     snapshot = Snapshot(
         total_comments=13,
         timeline=(
@@ -843,7 +843,7 @@ def _make_analyzed(comment_id: str, text: str, author: str = "ユーザー") -> 
         comment=Comment(
             id=comment_id,
             text=text,
-            published_at=datetime.now(tz=timezone.utc),
+            published_at=datetime.now(tz=UTC),
             author_id="u1",
             author_name=author,
         ),
@@ -1214,7 +1214,7 @@ def test_analysis_view_show_analyzed_updates_labels_and_table(qapp):
             author_id="u1",
             author_name="テストユーザー",
             text="最高 好き",
-            published_at=datetime.now(tz=timezone.utc),
+            published_at=datetime.now(tz=UTC),
         ),
         score=SentimentScore(
             sentiment=Sentiment.POSITIVE,
@@ -1360,7 +1360,7 @@ def test_analysis_view_highlights_negation_pair(qapp):
         comment=Comment(
             id="c1",
             text="悪い ない",
-            published_at=datetime.now(tz=timezone.utc),
+            published_at=datetime.now(tz=UTC),
             author_id="u1",
             author_name="ユーザー",
         ),
@@ -1399,7 +1399,7 @@ def test_analysis_view_score_column_hit_and_neutral(qapp):
         comment=Comment(
             id="score_test",
             text="悪い ない",
-            published_at=datetime.now(tz=timezone.utc),
+            published_at=datetime.now(tz=UTC),
             author_id="u1",
             author_name="ユーザー",
         ),
@@ -1557,7 +1557,7 @@ def _analyzed(cid: str, name: str, text: str, sentiment: Sentiment) -> AnalyzedC
             author_id="u",
             author_name=name,
             text=text,
-            published_at=datetime.now(tz=timezone.utc),
+            published_at=datetime.now(tz=UTC),
         ),
         score=SentimentScore(sentiment=sentiment, score=0.0),
     )

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import random
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from comment_analyzer.domain.models import Comment
 from comment_analyzer.sources.demo import DemoCommentSource
@@ -53,9 +53,9 @@ class TestDemoCommentSource:
     def test_fetch_published_at_is_utc(self) -> None:
         """published_at は UTC タイムゾーン付きの datetime である。"""
         source = DemoCommentSource(rng=random.Random(7))
-        before = datetime.now(tz=timezone.utc)
+        before = datetime.now(tz=UTC)
         comments = source.fetch()
-        after = datetime.now(tz=timezone.utc)
+        after = datetime.now(tz=UTC)
 
         for c in comments:
             assert c.published_at.tzinfo is not None

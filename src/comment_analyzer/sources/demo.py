@@ -7,7 +7,7 @@ APIキー不要で GUI の動作確認ができるように、
 from __future__ import annotations
 
 import random
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from itertools import count
 
 from comment_analyzer.domain.interfaces import CommentSource
@@ -88,7 +88,7 @@ class DemoCommentSource(CommentSource):
 
         published_at は fetch() が呼ばれた現在時刻を使用する。
         """
-        now = datetime.now(tz=timezone.utc)
+        now = datetime.now(tz=UTC)
         # 1〜4件をランダムに選択
         count_ = self._rng.randint(1, 4)
         # ユーザーとコメントを独立してランダム選択(重複あり)
